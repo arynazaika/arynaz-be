@@ -2,6 +2,9 @@ import Joi from 'joi';
 
 import { Config } from './config.types';
 
+const whenSmtp = (schema: Joi.Schema) =>
+  schema.when('SMTP_HOST', { is: Joi.exist(), then: Joi.required() });
+
 export const configValidationSchema = Joi.object<Config>({
   PORT: Joi.number().port().required(),
   NODE_ENV: Joi.string().valid('development', 'production').required(),
@@ -44,4 +47,11 @@ export const configValidationSchema = Joi.object<Config>({
   JWT_REFRESH_SECRET: Joi.string().min(32).required(),
   JWT_ISSUER: Joi.string().required(),
   JWT_AUDIENCE: Joi.string().required(),
+
+  FRONTEND_URL: Joi.string().uri().required(),
+  SMTP_HOST: Joi.string().hostname().empty('').optional(),
+  SMTP_PORT: Joi.number().port().empty('').default(587),
+  SMTP_USER: whenSmtp(Joi.string().empty('')),
+  SMTP_PASSWORD: whenSmtp(Joi.string().empty('')),
+  SMTP_FROM: whenSmtp(Joi.string().email().empty('')),
 });

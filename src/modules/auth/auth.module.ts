@@ -6,9 +6,14 @@ import { UsersModule } from '@/modules/users/users.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { AuthCookies } from './auth-cookies.service';
+import { ChallengesModule } from './challenges/challenges.module';
 
 @Module({
-  imports: [UsersModule, JwtModule.register({ global: true })],
+  imports: [
+    UsersModule,
+    ChallengesModule,
+    JwtModule.register({ global: true }),
+  ],
   controllers: [AuthController],
   providers: [AuthService, AuthCookies],
 })

@@ -40,4 +40,11 @@ export interface Config {
   JWT_REFRESH_SECRET: string;
   JWT_ISSUER: string;
   JWT_AUDIENCE: string;
+
+  FRONTEND_URL: string;
+  SMTP_HOST?: string;
+  SMTP_PORT?: number;
+  SMTP_USER?: string;
+  SMTP_PASSWORD?: string;
+  SMTP_FROM?: string;
 }

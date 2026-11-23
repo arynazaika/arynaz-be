@@ -5,11 +5,6 @@ import { DatabaseModule } from '@/core/database/database.module';
 import { HealthModule } from '@/core/health/health.module';
 import { ThrottlerModule } from '@/core/throttler/throttler.module';
 
-/**
- *
- * Application modules
- *
- */
 import { UsersModule } from '@/modules/users/users.module';
 import { AuthModule } from '@/modules/auth/auth.module';
 import { APP_GUARD, DiscoveryModule } from '@nestjs/core';
@@ -18,6 +13,7 @@ import { CsrfGuard } from '../security/csrf.guard';
 import { JwtAuthGuard } from '../security/jwt-auth.guard';
 import { PermissionGuard } from '../security/permission.guard';
 import { RouteAuditService } from '../security/route-audit.service';
+import { MailerModule } from '../mailer/mailer.module';
 
 @Module({
   imports: [
@@ -26,13 +22,9 @@ import { RouteAuditService } from '../security/route-audit.service';
     HealthModule,
     ThrottlerModule,
     DiscoveryModule,
-    /**
-     *
-     * Application modules
-     *
-     */
     UsersModule,
     AuthModule,
+    MailerModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
