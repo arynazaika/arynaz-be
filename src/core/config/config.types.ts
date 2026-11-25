@@ -47,4 +47,6 @@ export interface Config {
   SMTP_USER?: string;
   SMTP_PASSWORD?: string;
   SMTP_FROM?: string;
+  REGISTRATION_CONFIRMATION_METHOD?: 'otp' | 'magic_link';
+  REGISTRATION_EMAIL_CONFIRMATION_ENABLED?: boolean;
 }

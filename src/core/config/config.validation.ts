@@ -54,4 +54,8 @@ export const configValidationSchema = Joi.object<Config>({
   SMTP_USER: whenSmtp(Joi.string().empty('')),
   SMTP_PASSWORD: whenSmtp(Joi.string().empty('')),
   SMTP_FROM: whenSmtp(Joi.string().email().empty('')),
+  REGISTRATION_CONFIRMATION_METHOD: Joi.string()
+    .valid('otp', 'magic_link')
+    .default('otp'),
+  REGISTRATION_EMAIL_CONFIRMATION_ENABLED: Joi.boolean().default(true),
 });

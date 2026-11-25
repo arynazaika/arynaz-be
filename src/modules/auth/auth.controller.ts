@@ -9,6 +9,7 @@ import { RegisterDto } from './dto/register.dto';
 import { Public } from '@/core/security/decorators';
 import { AuthCookies } from './auth-cookies.service';
 import { Throttle } from '@nestjs/throttler';
+import { ConfirmDto, ResendDto } from './dto/confirm-challenge.dto';
 
 @Controller('auth')
 @Public()
@@ -18,10 +19,44 @@ export class AuthController {
     private readonly cookies: AuthCookies,
   ) {}
 
-  @Post('register') // POST 201 Created
-  async register(@Body() dto: RegisterDto) {
-    const user = await this.auth.register(dto);
+  @Post('register')
+  async register(
+    @Body() dto: RegisterDto,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    const result = await this.auth.register(dto);
+
+    if (result.status === 'pending') {
+      reply.status(202); // Accepted: check your email
+      return result.challenge;
+    }
+    reply.status(201); // Created
+    return toSafeProfile(result.user);
+  }
+
+  @Public()
+  @Post('register/confirm')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  async confirmRegistration(
+    @Body() dto: ConfirmDto,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    // magic link: "attemptId.secret"; OTP: два поля. Формат уже проверен в ConfirmDto
+    const [attemptId, secret] = dto.token
+      ? (dto.token.split('.') as [string, string])
+      : [dto.attemptId!, dto.code!];
+    const user = await this.auth.confirmRegistration(attemptId, secret);
+    this.cookies.set(reply, await this.auth.issueTokens(user.id));
     return toSafeProfile(user);
+  }
+
+  @Public()
+  @Post('register/resend')
+  @HttpCode(202)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  resendRegistration(@Body() dto: ResendDto) {
+    return this.auth.resendRegistration(dto.attemptId);
   }
 
   @Post('login')
