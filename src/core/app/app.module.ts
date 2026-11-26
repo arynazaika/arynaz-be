@@ -14,6 +14,7 @@ import { JwtAuthGuard } from '../security/jwt-auth.guard';
 import { PermissionGuard } from '../security/permission.guard';
 import { RouteAuditService } from '../security/route-audit.service';
 import { MailerModule } from '../mailer/mailer.module';
+import { RbacModule } from '@/modules/rbac/rbac.module';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { MailerModule } from '../mailer/mailer.module';
     UsersModule,
     AuthModule,
     MailerModule,
+    RbacModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

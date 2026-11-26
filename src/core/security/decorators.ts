@@ -1,9 +1,8 @@
 import { SetMetadata } from '@nestjs/common';
+import { ActionOf, PermissionName } from './permission-catalog';
 
 export const IS_PUBLIC = 'security:isPublic';
 export const REQUIRED_PERMISSION = 'security:permission';
-
-export type PermissionName = 'users' | 'transformations' | 'rbac';
 
 export interface RequiredPermission {
   permission: PermissionName;
@@ -12,7 +11,10 @@ export interface RequiredPermission {
 
 export const Public = () => SetMetadata(IS_PUBLIC, true);
 
-export const RequirePermission = (permission: PermissionName, action: string) =>
+export const RequirePermission = <P extends PermissionName>(
+  permission: P,
+  action: ActionOf<P>,
+) =>
   SetMetadata(REQUIRED_PERMISSION, {
     permission,
     action,

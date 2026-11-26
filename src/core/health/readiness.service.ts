@@ -1,11 +1,12 @@
 import { Injectable } from '@nestjs/common';
 
-type Flag = 'routeAudit';
+type Flag = 'routeAudit' | 'rbacSnapshot';
 
 @Injectable()
 export class ReadinessService {
   private readonly flags: Record<Flag, boolean> = {
     routeAudit: false,
+    rbacSnapshot: false,
   };
 
   set(flag: Flag, value: boolean) {
