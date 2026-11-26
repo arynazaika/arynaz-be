@@ -1,12 +1,12 @@
-import { Controller, Get, Param, ParseUUIDPipe } from '@nestjs/common';
+import { Controller, Get, Param, ParseUUIDPipe, Req } from '@nestjs/common';
 
-import { CurrentUser } from '@/modules/auth/current-user.decorator';
+import { AppException } from '@/core/errors/app-exception';
+import { RequirePermission } from '@/core/security/decorators';
+import { assertOwnerOr } from '@/core/security/ownership';
+import type { AuthRequest } from '@/modules/auth/auth.types';
 
 import { toSafeProfile } from './safe-profile';
-import { User } from './user.entity';
 import { UsersService } from './users.service';
-import { RequirePermission } from '@/core/security/decorators';
-import { AppException } from '@/core/errors/app-exception';
 
 @Controller('users')
 export class UsersController {
@@ -16,13 +16,12 @@ export class UsersController {
   @RequirePermission('users', 'read')
   async getOne(
     @Param('userId', ParseUUIDPipe) userId: string,
-    @CurrentUser() actor: User,
+    @Req() req: AuthRequest,
   ) {
-    if (userId !== actor.id) {
-      throw new AppException('ownership_denied', 403);
-    }
+    assertOwnerOr(req, userId, 'users@read_any');
 
     const user = await this.users.findById(userId);
+    // 404 strictly AFTER the permission check, otherwise ids can be enumerated
     if (!user) throw new AppException('not_found', 404);
 
     return toSafeProfile(user);

@@ -4,6 +4,7 @@ import { DataSource, EntityManager } from 'typeorm';
 import { ConfigService } from '@/core/config/config.service';
 import { PERMISSION_CATALOG } from '@/core/security/permission-catalog';
 import { bumpPolicyVersion } from './policy-version';
+import { PolicySnapshotService } from './policy-snapshot.service';
 
 const BOOTSTRAP_LOCK_KEY = 424242;
 const USER_ROLE_ACTIONS = { users: ['read', 'update', 'delete'] } as const;
@@ -15,6 +16,7 @@ export class RbacBootstrapService implements OnApplicationBootstrap {
   constructor(
     private readonly dataSource: DataSource,
     private readonly config: ConfigService,
+    private readonly policy: PolicySnapshotService,
   ) {}
 
   async onApplicationBootstrap() {
@@ -25,10 +27,14 @@ export class RbacBootstrapService implements OnApplicationBootstrap {
       const adminAssigned = await this.ensureBootstrapAdmin(em);
       if (seeded || adminAssigned) await bumpPolicyVersion(em);
     });
+
+    try {
+      await this.policy.getFresh();
+    } catch {}
   }
 
   private async seedIfEmpty(em: EntityManager): Promise<boolean> {
-    const [{ empty }] = await em.query(
+    const [{ empty }] = await em.query<{ empty: boolean }[]>(
       `SELECT NOT EXISTS (SELECT 1 FROM roles)
           AND NOT EXISTS (SELECT 1 FROM permissions) AS empty`,
     );
@@ -38,7 +44,7 @@ export class RbacBootstrapService implements OnApplicationBootstrap {
     // 1. Permissions and their actions from the catalog
     const permIds: Record<string, string> = {};
     for (const [perm, actions] of Object.entries(PERMISSION_CATALOG)) {
-      const [row] = await em.query(
+      const [row] = await em.query<{ id: string }[]>(
         `INSERT INTO permissions (name) VALUES ($1) RETURNING id`,
         [perm],
       );
@@ -51,10 +57,10 @@ export class RbacBootstrapService implements OnApplicationBootstrap {
     }
 
     // 2. Roles: user (default) and admin (full access)
-    const [userRole] = await em.query(
+    const [userRole] = await em.query<{ id: string }[]>(
       `INSERT INTO roles (name, description) VALUES ('user', 'Default role') RETURNING id`,
     );
-    const [adminRole] = await em.query(
+    const [adminRole] = await em.query<{ id: string }[]>(
       `INSERT INTO roles (name, description) VALUES ('admin', 'Full access') RETURNING id`,
     );
 
@@ -68,7 +74,7 @@ export class RbacBootstrapService implements OnApplicationBootstrap {
 
     // 4. user: only the specified actions
     for (const [perm, actions] of Object.entries(USER_ROLE_ACTIONS)) {
-      const [grant] = await em.query(
+      const [grant] = await em.query<{ id: string }[]>(
         `INSERT INTO grants (role_id, permission_id) VALUES ($1, $2) RETURNING id`,
         [userRole.id, permIds[perm]],
       );
@@ -98,7 +104,7 @@ export class RbacBootstrapService implements OnApplicationBootstrap {
     if (!adminUserId) return false;
 
     // ON CONFLICT DO NOTHING
-    const inserted = await em.query(
+    const inserted = await em.query<{ user_id: string }[]>(
       `INSERT INTO user_roles (user_id, role_id)
        SELECT u.id, r.id FROM users u, roles r
        WHERE u.id = $1 AND r.name = 'admin'
@@ -111,7 +117,7 @@ export class RbacBootstrapService implements OnApplicationBootstrap {
       this.logger.log(`Role admin assigned to ${adminUserId}`);
       return true;
     }
-    const [{ exists }] = await em.query(
+    const [{ exists }] = await em.query<{ exists: boolean }[]>(
       `SELECT EXISTS (SELECT 1 FROM users WHERE id = $1) AS exists`,
       [adminUserId],
     );
