@@ -1,13 +1,17 @@
 import '@fastify/multipart';
+import type { FastifyReply } from 'fastify';
 import {
+  Body,
   Controller,
   Delete,
   Get,
   Header,
   Param,
   ParseUUIDPipe,
+  Patch,
   Put,
   Req,
+  Res,
   StreamableFile,
 } from '@nestjs/common';
 
@@ -19,12 +23,15 @@ import type { AuthRequest } from '@/modules/auth/auth.types';
 import { toSafeProfile } from './safe-profile';
 import { UsersService } from './users.service';
 import { AvatarService } from './avatar.service';
+import { EmailChangeService } from './email-change.service';
+import { UpdateProfileDto } from './dto/pdate-profile.dto';
 
 @Controller('users')
 export class UsersController {
   constructor(
     private readonly users: UsersService,
     private readonly avatars: AvatarService,
+    private readonly emailChange: EmailChangeService,
   ) {}
 
   @Get(':userId')
@@ -83,5 +90,26 @@ export class UsersController {
   ) {
     assertOwnerOr(req, userId, 'users@update_any');
     return toSafeProfile(await this.avatars.remove(userId));
+  }
+
+  @Patch(':userId')
+  @RequirePermission('users', 'update')
+  async update(
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Body() dto: UpdateProfileDto,
+    @Req() req: AuthRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    assertOwnerOr(req, userId, 'users@update_any');
+
+    const user = await this.users.updateProfile(userId, {
+      displayName: dto.displayName,
+    });
+
+    if (dto.email !== undefined && dto.email !== user.email) {
+      reply.status(202);
+      return this.emailChange.request(userId, dto.email);
+    }
+    return toSafeProfile(user);
   }
 }

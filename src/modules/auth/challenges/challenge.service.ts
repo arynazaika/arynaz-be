@@ -13,7 +13,10 @@ import { Mailer } from '@/core/mailer/mailer';
 import { UserStatus } from '@/modules/users/user.entity';
 
 export type Method = 'otp' | 'magic_link';
-export type ChallengeTable = 'registration_challenges' | 'login_challenges';
+export type ChallengeTable =
+  | 'registration_challenges'
+  | 'login_challenges'
+  | 'email_change_challenges';
 
 export interface ChallengeResponse {
   confirmationRequired: true;
@@ -98,12 +101,16 @@ export class ChallengeService {
     table: ChallengeTable,
     userId: string,
     method: Method,
+    newEmail?: string,
   ) {
     const secret = method === 'otp' ? newOtp() : newLinkSecret();
+    const params: string[] = [userId, method, hmacHex(this.key, secret)];
+    if (newEmail !== undefined) params.push(newEmail);
+
     const [row] = await em.query<{ id: string }[]>(
-      `INSERT INTO ${table} (user_id, method, secret_hash, expires_at)
-       VALUES ($1, $2, $3, now() + interval '${TTL_SECONDS} seconds') RETURNING id`,
-      [userId, method, hmacHex(this.key, secret)],
+      `INSERT INTO ${table} (user_id, method, secret_hash, expires_at${newEmail !== undefined ? ', new_email' : ''})
+       VALUES ($1, $2, $3, now() + interval '${TTL_SECONDS} seconds'${newEmail !== undefined ? ', $4' : ''}) RETURNING id`,
+      params,
     );
     return { attemptId: row.id, secret };
   }
