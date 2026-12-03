@@ -1,3 +1,4 @@
+import multipart from '@fastify/multipart';
 import { ConfigService } from '@/core/config/config.service';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import compression from '@fastify/compress';
@@ -11,6 +12,13 @@ export async function configureApp(app: NestFastifyApplication) {
   await app.register(compression);
   await app.register(fastifyCookie, {
     secret: config.get('COOKIE_SECRET'),
+  });
+  await app.register(multipart, {
+    limits: {
+      fileSize: 10 * 1024 * 1024,
+      files: 1,
+      fields: 0,
+    },
   });
 
   app.useGlobalPipes(
