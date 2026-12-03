@@ -1,4 +1,9 @@
-import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnApplicationBootstrap,
+  type Type,
+} from '@nestjs/common';
 import { METHOD_METADATA } from '@nestjs/common/constants';
 import { DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core';
 
@@ -20,10 +25,14 @@ export class RouteAuditService implements OnApplicationBootstrap {
     const unprotected: string[] = [];
 
     for (const wrapper of this.discovery.getControllers()) {
-      const { instance, metatype } = wrapper;
+      const instance = wrapper.instance as object | null;
+      const metatype = wrapper.metatype as Type | null;
       if (!instance || !metatype) continue;
 
-      const prototype = Object.getPrototypeOf(instance);
+      const prototype = Object.getPrototypeOf(instance) as Record<
+        string,
+        (...args: unknown[]) => unknown
+      >;
 
       for (const methodName of this.scanner.getAllMethodNames(prototype)) {
         const handler = prototype[methodName];
@@ -34,8 +43,11 @@ export class RouteAuditService implements OnApplicationBootstrap {
         if (!isRoute) continue;
 
         const targets = [handler, metatype];
-        const isPublic = this.reflector.getAllAndOverride(IS_PUBLIC, targets);
-        const permission = this.reflector.getAllAndOverride(
+        const isPublic = this.reflector.getAllAndOverride<boolean | undefined>(
+          IS_PUBLIC,
+          targets,
+        );
+        const permission = this.reflector.getAllAndOverride<unknown>(
           REQUIRED_PERMISSION,
           targets,
         );

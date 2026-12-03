@@ -8,7 +8,7 @@ import {
 } from 'class-validator';
 
 export class RegisterDto {
-  @Transform(({ value }) =>
+  @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim().toLowerCase() : value,
   )
   @IsEmail()

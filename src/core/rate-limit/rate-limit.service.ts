@@ -6,7 +6,9 @@ export class RateLimitService {
   constructor(private readonly dataSource: DataSource) {}
 
   async hit(key: string, windowMs: number) {
-    const [row] = await this.dataSource.query(
+    const [row] = await this.dataSource.query<
+      { hits: string; seconds_left: string }[]
+    >(
       `INSERT INTO rate_limit_buckets (key, hits, expires_at)
        VALUES ($1, 1, now() + $2::int * interval '1 millisecond')
        ON CONFLICT (key) DO UPDATE SET
@@ -28,7 +30,7 @@ export class RateLimitService {
   }
 
   async peek(key: string): Promise<number> {
-    const [row] = await this.dataSource.query(
+    const [row] = await this.dataSource.query<{ hits: string }[]>(
       `SELECT hits FROM rate_limit_buckets WHERE key = $1 AND expires_at > now()`,
       [key],
     );

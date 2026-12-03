@@ -30,7 +30,10 @@ export class RbacBootstrapService implements OnApplicationBootstrap {
 
     try {
       await this.policy.getFresh();
-    } catch {}
+    } catch (err) {
+      // Non-fatal: the snapshot will be loaded lazily on first use.
+      this.logger.warn(`Failed to warm up policy snapshot: ${String(err)}`);
+    }
   }
 
   private async seedIfEmpty(em: EntityManager): Promise<boolean> {

@@ -10,8 +10,9 @@ export abstract class Mailer {
 export class ConsoleMailer extends Mailer {
   private readonly logger = new Logger('Mailer');
 
-  async send(to: string, subject: string, text: string): Promise<void> {
+  send(to: string, subject: string, text: string): Promise<void> {
     this.logger.log(`\nTo: ${to}\nSubject: ${subject}\n${text}`);
+    return Promise.resolve();
   }
 }
 
