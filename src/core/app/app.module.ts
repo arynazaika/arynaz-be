@@ -15,6 +15,7 @@ import { PermissionGuard } from '../security/permission.guard';
 import { RouteAuditService } from '../security/route-audit.service';
 import { MailerModule } from '../mailer/mailer.module';
 import { RbacModule } from '@/modules/rbac/rbac.module';
+import { StorageModule } from '../storage/storage.module';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { RbacModule } from '@/modules/rbac/rbac.module';
     AuthModule,
     MailerModule,
     RbacModule,
+    StorageModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

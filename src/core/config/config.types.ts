@@ -50,4 +50,16 @@ export interface Config {
   REGISTRATION_CONFIRMATION_METHOD?: 'otp' | 'magic_link';
   REGISTRATION_EMAIL_CONFIRMATION_ENABLED?: boolean;
   RBAC_BOOTSTRAP_ADMIN_USER_ID?: string;
+
+  /**
+   * File storage
+   */
+  STORAGE_DRIVER: 'local' | 's3';
+  STORAGE_LOCAL_ROOT?: string;
+  S3_BUCKET?: string;
+  S3_REGION?: string;
+  S3_ENDPOINT?: string;
+  S3_ACCESS_KEY_ID?: string;
+  S3_SECRET_ACCESS_KEY?: string;
+  S3_FORCE_PATH_STYLE?: boolean;
 }

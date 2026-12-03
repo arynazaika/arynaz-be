@@ -5,6 +5,9 @@ import { Config } from './config.types';
 const whenSmtp = (schema: Joi.Schema) =>
   schema.when('SMTP_HOST', { is: Joi.exist(), then: Joi.required() });
 
+const whenS3 = (schema: Joi.Schema) =>
+  schema.when('STORAGE_DRIVER', { is: 's3', then: Joi.required() });
+
 export const configValidationSchema = Joi.object<Config>({
   PORT: Joi.number().port().required(),
   NODE_ENV: Joi.string().valid('development', 'production').required(),
@@ -59,4 +62,16 @@ export const configValidationSchema = Joi.object<Config>({
     .default('otp'),
   REGISTRATION_EMAIL_CONFIRMATION_ENABLED: Joi.boolean().default(true),
   RBAC_BOOTSTRAP_ADMIN_USER_ID: Joi.string().uuid().empty('').optional(),
+
+  STORAGE_DRIVER: Joi.string()
+    .valid('local', 's3')
+    .default('local')
+    .when('NODE_ENV', { is: 'production', then: Joi.valid('s3') }),
+  STORAGE_LOCAL_ROOT: Joi.string().default('./storage'),
+  S3_BUCKET: whenS3(Joi.string()),
+  S3_REGION: whenS3(Joi.string()),
+  S3_ENDPOINT: Joi.string().uri().empty('').optional(),
+  S3_ACCESS_KEY_ID: whenS3(Joi.string()),
+  S3_SECRET_ACCESS_KEY: whenS3(Joi.string()),
+  S3_FORCE_PATH_STYLE: Joi.boolean().default(false),
 });

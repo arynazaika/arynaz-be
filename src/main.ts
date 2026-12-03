@@ -21,6 +21,7 @@ async function bootstrap() {
   );
 
   await configureApp(app);
+  app.enableShutdownHooks();
 
   const port = app.get(ConfigService).get('PORT');
 
