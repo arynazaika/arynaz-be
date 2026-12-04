@@ -17,10 +17,13 @@ import {
   PersonalDataEraser,
 } from './deletion/erasers';
 import { ACCOUNT_ERASERS, DeletionWorker } from './deletion/deletion.worker';
+import { AdminUsersController } from './admin-users.controller';
+import { AdminUsersService } from './admin-users.service';
+import { CursorCodec } from '@/core/crypto/cursor-codec';
 
 @Module({
   imports: [TypeOrmModule.forFeature([User]), ChallengesModule, RbacModule],
-  controllers: [UsersController],
+  controllers: [UsersController, AdminUsersController],
   providers: [
     UsersService,
     AvatarService,
@@ -35,6 +38,8 @@ import { ACCOUNT_ERASERS, DeletionWorker } from './deletion/deletion.worker';
       useFactory: (...erasers: AccountEraser[]) => erasers,
     },
     DeletionWorker,
+    AdminUsersService,
+    CursorCodec,
   ],
   exports: [UsersService],
 })
