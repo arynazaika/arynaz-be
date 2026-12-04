@@ -6,6 +6,7 @@ import {
   Delete,
   Get,
   Header,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -13,6 +14,7 @@ import {
   Req,
   Res,
   StreamableFile,
+  Headers,
 } from '@nestjs/common';
 
 import { AppException } from '@/core/errors/app-exception';
@@ -25,6 +27,7 @@ import { UsersService } from './users.service';
 import { AvatarService } from './avatar.service';
 import { EmailChangeService } from './email-change.service';
 import { UpdateProfileDto } from './dto/pdate-profile.dto';
+import { AccountDeletionService } from './deletion/account-deletion.service';
 
 @Controller('users')
 export class UsersController {
@@ -32,6 +35,7 @@ export class UsersController {
     private readonly users: UsersService,
     private readonly avatars: AvatarService,
     private readonly emailChange: EmailChangeService,
+    private readonly deletion: AccountDeletionService,
   ) {}
 
   @Get(':userId')
@@ -111,5 +115,18 @@ export class UsersController {
       return this.emailChange.request(userId, dto.email);
     }
     return toSafeProfile(user);
+  }
+
+  @Delete(':userId')
+  @HttpCode(202)
+  @RequirePermission('users', 'delete')
+  async remove(
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Req() req: AuthRequest,
+  ) {
+    // Permission check: either the user is deleting their own account, or they have the "delete_any" permission
+    assertOwnerOr(req, userId, 'users@delete_any');
+    return this.deletion.request(userId, idempotencyKey);
   }
 }
