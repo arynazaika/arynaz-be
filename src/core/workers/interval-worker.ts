@@ -12,6 +12,7 @@ export abstract class IntervalWorker
   private running = false;
 
   protected abstract readonly intervalMs: number;
+  protected readonly batchSize: number = 20;
   protected abstract processOne(): Promise<boolean>;
 
   onApplicationBootstrap() {
@@ -27,7 +28,7 @@ export abstract class IntervalWorker
     if (this.running) return;
     this.running = true;
     try {
-      for (let i = 0; i < 20; i++) {
+      for (let i = 0; i < this.batchSize; i++) {
         if (!(await this.processOne())) break;
       }
     } catch (err) {

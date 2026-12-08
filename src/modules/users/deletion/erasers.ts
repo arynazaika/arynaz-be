@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { EntityManager } from 'typeorm';
 
 import { StorageAdapter } from '@/core/storage/storage.adapter';
+import { enqueueStorageCleanup } from '@/modules/users/avatar.service';
 
 export interface AccountEraser {
   readonly name: string;
@@ -53,5 +54,17 @@ export class DataPurgeEraser implements AccountEraser {
     ]) {
       await em.query(`DELETE FROM ${table} WHERE user_id = $1`, [userId]);
     }
+
+    const stored = await em.query<{ storage_key: string }[]>(
+      `SELECT storage_key FROM transformation_history
+        WHERE user_id = $1 AND storage_key IS NOT NULL`,
+      [userId],
+    );
+    for (const { storage_key } of stored) {
+      await enqueueStorageCleanup(em, storage_key);
+    }
+    await em.query(`DELETE FROM transformation_history WHERE user_id = $1`, [
+      userId,
+    ]);
   }
 }

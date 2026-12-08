@@ -64,6 +64,26 @@ CLI uses `src/database/data-source.ts`. At runtime, Nest uses the DataSource fro
 | Database      | `DatabaseModule` |
 | Health Check  | `HealthModule`  |
 
+## File Conversion
+
+| Endpoint | Permission | Notes |
+|----------|------------|-------|
+| `GET /api/convert/formats` | `transformations@convert` | The 12 text directions |
+| `POST /api/convert?to=<csv\|json\|xml\|yaml>&save=true` | `transformations@convert` | Multipart, one file; source format from the file extension; max 10 MB |
+| `POST /api/images/convert?to=<png\|jpeg>&quality=80&save=true` | `transformations@convert` | Input PNG/JPEG/SVG detected by content, not extension; max 20 MB, max 4096 px per side |
+| `GET /api/transformations/history?limit=&cursor=&userId=` | `transformations@history` | Own history; other users' history needs `history_any` |
+| `GET /api/transformations/history/:itemId/download` | `transformations@download` | Only for results saved with `save=true`; other users' results need `download_any` |
+
+Decisions:
+
+- **XML shape.** XML is accepted and produced only as a list of records:
+  `<rows><row><name>Ann</name><age>30</age></row></rows>`. Attributes are ignored. `DOCTYPE` and entities are rejected with 400 (XXE protection).
+- **Nested data in CSV.** CSV is flat: nested objects and arrays are written into the cell as a JSON string.
+- **No true streaming.** JSON, YAML and XML can only be parsed as a whole document, so the upload is read from the stream with a hard byte limit (413 when exceeded) and then converted in memory.
+- **Timeout.** Each conversion is limited to 30 seconds (504). Synchronous parsing cannot be interrupted, which is why the size limit matters.
+- **SVG.** It is sanitized by parsing it into a tree: `script`, `foreignObject`, `iframe`, `object`, `embed`, `on*` attributes and external `href`s are removed before rendering.
+- **Retention.** Saved results are kept for 90 days. A daily worker marks them `expired` and queues the files for deletion.
+
 ## Adding a Module
 
 ```bash

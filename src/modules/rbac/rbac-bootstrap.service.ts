@@ -7,7 +7,10 @@ import { bumpPolicyVersion } from './policy-version';
 import { PolicySnapshotService } from './policy-snapshot.service';
 
 const BOOTSTRAP_LOCK_KEY = 424242;
-const USER_ROLE_ACTIONS = { users: ['read', 'update', 'delete'] } as const;
+const USER_ROLE_ACTIONS = {
+  users: ['read', 'update', 'delete'],
+  transformations: ['convert', 'history', 'download'],
+} as const;
 
 @Injectable()
 export class RbacBootstrapService implements OnApplicationBootstrap {
