@@ -3,7 +3,8 @@ import { DataSource, EntityManager } from 'typeorm';
 
 import { ConfigService } from '@/core/config/config.service';
 import { PERMISSION_CATALOG } from '@/core/security/permission-catalog';
-import { bumpPolicyVersion } from './policy-version';
+import { bumpPolicyVersion, lockPolicy } from './policy-version';
+import { countActiveManagers } from './rbac-admin.service';
 import { PolicySnapshotService } from './policy-snapshot.service';
 
 const BOOTSTRAP_LOCK_KEY = 424242;
@@ -26,9 +27,13 @@ export class RbacBootstrapService implements OnApplicationBootstrap {
     await this.dataSource.transaction(async (em) => {
       await em.query(`SELECT pg_advisory_xact_lock($1)`, [BOOTSTRAP_LOCK_KEY]);
 
+      await lockPolicy(em);
+
       const seeded = await this.seedIfEmpty(em);
-      const adminAssigned = await this.ensureBootstrapAdmin(em);
-      if (seeded || adminAssigned) await bumpPolicyVersion(em);
+      if (seeded || (await countActiveManagers(em)) === 0) {
+        const assigned = await this.assignBootstrapAdmin(em);
+        if (seeded || assigned) await bumpPolicyVersion(em);
+      }
     });
 
     try {
@@ -105,11 +110,15 @@ export class RbacBootstrapService implements OnApplicationBootstrap {
     return true;
   }
 
-  private async ensureBootstrapAdmin(em: EntityManager): Promise<boolean> {
+  private async assignBootstrapAdmin(em: EntityManager): Promise<boolean> {
     const adminUserId = this.config.get('RBAC_BOOTSTRAP_ADMIN_USER_ID');
-    if (!adminUserId) return false;
+    if (!adminUserId) {
+      this.logger.error(
+        'No user has rbac@manage and RBAC_BOOTSTRAP_ADMIN_USER_ID is not set',
+      );
+      return false;
+    }
 
-    // ON CONFLICT DO NOTHING
     const inserted = await em.query<{ user_id: string }[]>(
       `INSERT INTO user_roles (user_id, role_id)
        SELECT u.id, r.id FROM users u, roles r
@@ -127,11 +136,11 @@ export class RbacBootstrapService implements OnApplicationBootstrap {
       `SELECT EXISTS (SELECT 1 FROM users WHERE id = $1) AS exists`,
       [adminUserId],
     );
-    if (!exists) {
-      this.logger.warn(
-        `RBAC_BOOTSTRAP_ADMIN_USER_ID=${adminUserId}: no such user`,
-      );
-    }
+    this.logger.error(
+      exists
+        ? `No active user has rbac@manage; ${adminUserId} already has role admin (or it is missing) — check user status and admin grants`
+        : `No user has rbac@manage; RBAC_BOOTSTRAP_ADMIN_USER_ID=${adminUserId}: no such user`,
+    );
     return false;
   }
 }

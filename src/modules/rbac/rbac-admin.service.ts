@@ -56,6 +56,22 @@ type Affected<T> = [T[], number];
 const notFound = () => new AppException('not_found', 404);
 const conflict = () => new AppException('conflict', 409);
 
+/** Number of ACTIVE users that hold rbac@manage (same logic as the snapshot) */
+export async function countActiveManagers(em: EntityManager): Promise<number> {
+  const [{ count }] = await em.query<{ count: number }[]>(`
+      SELECT count(DISTINCT u.id)::int AS count
+      FROM users u
+      JOIN user_roles ur         ON ur.user_id = u.id
+      JOIN grants g              ON g.role_id = ur.role_id
+      JOIN permissions p         ON p.id = g.permission_id AND p.name = 'rbac'
+      JOIN permission_actions pa ON pa.permission_id = p.id AND pa.name = 'manage'
+      LEFT JOIN grant_actions ga ON ga.grant_id = g.id
+                                AND ga.permission_action_id = pa.id
+      WHERE u.status = 'active'
+        AND (g.all_actions OR ga.grant_id IS NOT NULL)`);
+  return count;
+}
+
 /**
  * Note on TypeORM + Postgres: em.query() returns an array of rows for
  * SELECT / INSERT ... RETURNING, but a pair [rows, affectedCount] for
@@ -253,22 +269,12 @@ export class RbacAdminService {
   /**
    * Invariant: at least one ACTIVE user has rbac@manage.
    * Public so that user deletion / blocking (stage 4) can call it
-   * inside its own transaction.
+   * inside its own transaction. Such a transaction must call lockPolicy()
+   * (policy-version.ts) as its first statement, or concurrent callers can
+   * all pass this check and leave 0 managers.
    */
   async assertManagerExists(em: EntityManager): Promise<void> {
-    // Same logic as the snapshot, but for a single permission
-    const [{ count }] = await em.query<{ count: number }[]>(`
-      SELECT count(DISTINCT u.id)::int AS count
-      FROM users u
-      JOIN user_roles ur         ON ur.user_id = u.id
-      JOIN grants g              ON g.role_id = ur.role_id
-      JOIN permissions p         ON p.id = g.permission_id AND p.name = 'rbac'
-      JOIN permission_actions pa ON pa.permission_id = p.id AND pa.name = 'manage'
-      LEFT JOIN grant_actions ga ON ga.grant_id = g.id
-                                AND ga.permission_action_id = pa.id
-      WHERE u.status = 'active'
-        AND (g.all_actions OR ga.grant_id IS NOT NULL)`);
-    if (count === 0) throw conflict();
+    if ((await countActiveManagers(em)) === 0) throw conflict();
   }
 
   // ===== Internal =====
