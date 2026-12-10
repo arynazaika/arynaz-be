@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { DataSource } from 'typeorm';
 
 import { AppException } from '@/core/errors/app-exception';
+import { lockPolicy } from '@/modules/rbac/policy-version';
 import { RbacAdminService } from '@/modules/rbac/rbac-admin.service';
 
 export type DeletionStatus = 'deleting' | 'deleted';
@@ -27,6 +28,12 @@ export class AccountDeletionService {
     }
 
     return this.dataSource.transaction(async (em) => {
+      // Serialize with RBAC admin writes and other deletions: otherwise two
+      // concurrent transactions can each see the other admin as active and
+      // both pass assertManagerExists, leaving 0 managers. Must come before
+      // the users row lock to keep lock order consistent with RBAC writes.
+      await lockPolicy(em);
+
       const [user] = await em.query<{ id: string }[]>(
         `SELECT id FROM users WHERE id = $1 FOR UPDATE`,
         [userId],
