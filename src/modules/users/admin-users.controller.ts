@@ -2,7 +2,7 @@ import { Controller, Get, Query } from '@nestjs/common';
 
 import { AdminUsersService } from './admin-users.service';
 import { ListUsersQuery } from './dto/list-users.query';
-import { RequirePermission } from '@/core/security/decorators';
+import { NoOwnership, RequirePermission } from '@/core/security/decorators';
 
 @Controller('admin/users')
 export class AdminUsersController {
@@ -10,6 +10,7 @@ export class AdminUsersController {
 
   @Get()
   @RequirePermission('users', 'list')
+  @NoOwnership()
   list(@Query() q: ListUsersQuery) {
     return this.service.list(q);
   }

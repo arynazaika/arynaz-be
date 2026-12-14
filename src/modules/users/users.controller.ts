@@ -18,8 +18,7 @@ import {
 } from '@nestjs/common';
 
 import { AppException } from '@/core/errors/app-exception';
-import { RequirePermission } from '@/core/security/decorators';
-import { assertOwnerOr } from '@/core/security/ownership';
+import { Ownership, RequirePermission } from '@/core/security/decorators';
 import type { AuthRequest } from '@/modules/auth/auth.types';
 
 import { toSafeProfile } from './safe-profile';
@@ -40,14 +39,9 @@ export class UsersController {
 
   @Get(':userId')
   @RequirePermission('users', 'read')
-  async getOne(
-    @Param('userId', ParseUUIDPipe) userId: string,
-    @Req() req: AuthRequest,
-  ) {
-    assertOwnerOr(req, userId, 'users@read_any');
-
+  @Ownership('users@read_any', { param: 'userId' })
+  async getOne(@Param('userId', ParseUUIDPipe) userId: string) {
     const user = await this.users.findById(userId);
-    // 404 strictly AFTER the permission check, otherwise ids can be enumerated
     if (!user) throw new AppException('not_found', 404);
 
     return toSafeProfile(user);
@@ -55,13 +49,11 @@ export class UsersController {
 
   @Put(':userId/photo')
   @RequirePermission('users', 'update')
+  @Ownership('users@update_any', { param: 'userId' })
   async uploadPhoto(
     @Param('userId', ParseUUIDPipe) userId: string,
     @Req() req: AuthRequest,
   ) {
-    // Permission check: either the user is updating their own profile, or they have the "update_any" permission
-    assertOwnerOr(req, userId, 'users@update_any');
-
     if (!req.isMultipart())
       throw new AppException('unsupported_media_type', 415);
     const file = await req.file();
@@ -73,12 +65,9 @@ export class UsersController {
 
   @Get(':userId/photo')
   @RequirePermission('users', 'read')
+  @Ownership('users@read_any', { param: 'userId' })
   @Header('Cache-Control', 'private, no-cache')
-  async getPhoto(
-    @Param('userId', ParseUUIDPipe) userId: string,
-    @Req() req: AuthRequest,
-  ) {
-    assertOwnerOr(req, userId, 'users@read_any');
+  async getPhoto(@Param('userId', ParseUUIDPipe) userId: string) {
     const stream = await this.avatars.open(userId);
     return new StreamableFile(stream, {
       type: 'image/webp',
@@ -88,24 +77,19 @@ export class UsersController {
 
   @Delete(':userId/photo')
   @RequirePermission('users', 'update')
-  async deletePhoto(
-    @Param('userId', ParseUUIDPipe) userId: string,
-    @Req() req: AuthRequest,
-  ) {
-    assertOwnerOr(req, userId, 'users@update_any');
+  @Ownership('users@update_any', { param: 'userId' })
+  async deletePhoto(@Param('userId', ParseUUIDPipe) userId: string) {
     return toSafeProfile(await this.avatars.remove(userId));
   }
 
   @Patch(':userId')
   @RequirePermission('users', 'update')
+  @Ownership('users@update_any', { param: 'userId' })
   async update(
     @Param('userId', ParseUUIDPipe) userId: string,
     @Body() dto: UpdateProfileDto,
-    @Req() req: AuthRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
-    assertOwnerOr(req, userId, 'users@update_any');
-
     const user = await this.users.updateProfile(userId, {
       displayName: dto.displayName,
     });
@@ -120,13 +104,11 @@ export class UsersController {
   @Delete(':userId')
   @HttpCode(202)
   @RequirePermission('users', 'delete')
+  @Ownership('users@delete_any', { param: 'userId' })
   async remove(
     @Param('userId', ParseUUIDPipe) userId: string,
     @Headers('idempotency-key') idempotencyKey: string | undefined,
-    @Req() req: AuthRequest,
   ) {
-    // Permission check: either the user is deleting their own account, or they have the "delete_any" permission
-    assertOwnerOr(req, userId, 'users@delete_any');
     return this.deletion.request(userId, idempotencyKey);
   }
 }

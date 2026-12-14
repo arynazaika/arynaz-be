@@ -7,7 +7,7 @@ import {
 import { METHOD_METADATA } from '@nestjs/common/constants';
 import { DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core';
 
-import { IS_PUBLIC, REQUIRED_PERMISSION } from './decorators';
+import { IS_PUBLIC, OWNERSHIP, REQUIRED_PERMISSION } from './decorators';
 import { ReadinessService } from '../health/readiness.service';
 
 @Injectable()
@@ -23,6 +23,7 @@ export class RouteAuditService implements OnApplicationBootstrap {
 
   onApplicationBootstrap() {
     const unprotected: string[] = [];
+    const noOwnership: string[] = [];
 
     for (const wrapper of this.discovery.getControllers()) {
       const instance = wrapper.instance as object | null;
@@ -52,16 +53,31 @@ export class RouteAuditService implements OnApplicationBootstrap {
           targets,
         );
 
+        const ownership = this.reflector.getAllAndOverride<unknown>(
+          OWNERSHIP,
+          targets,
+        );
+
         if (!isPublic && !permission) {
           unprotected.push(`${metatype.name}.${methodName}`);
+        }
+        if (!isPublic && ownership === undefined) {
+          noOwnership.push(`${metatype.name}.${methodName}`);
         }
       }
     }
 
+    if (noOwnership.length > 0) {
+      this.logger.error(
+        `Routes without @Ownership() or @NoOwnership(): ${noOwnership.join(', ')}`,
+      );
+    }
     if (unprotected.length > 0) {
       this.logger.error(
         `Routes without @Public() or @RequirePermission(): ${unprotected.join(', ')}`,
       );
+    }
+    if (unprotected.length > 0 || noOwnership.length > 0) {
       this.readiness.set('routeAudit', false);
       process.exit(1);
     }

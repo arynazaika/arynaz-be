@@ -10,7 +10,7 @@ import {
 import type { FastifyReply } from 'fastify';
 
 import { AppException } from '@/core/errors/app-exception';
-import { RequirePermission } from '@/core/security/decorators';
+import { NoOwnership, RequirePermission } from '@/core/security/decorators';
 import type { AuthRequest } from '@/modules/auth/auth.types';
 import { ConvertImageQuery } from '@/modules/transformations/dto/convert-image.query';
 import { ConvertQuery } from '@/modules/transformations/dto/convert.query';
@@ -34,6 +34,7 @@ const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const TIMEOUT_MS = 30_000;
 
 @Controller('api')
+@NoOwnership()
 export class TransformationsController {
   constructor(private readonly history: TransformationHistoryService) {}
 

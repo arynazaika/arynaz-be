@@ -9,9 +9,7 @@ import { UsersModule } from '@/modules/users/users.module';
 import { AuthModule } from '@/modules/auth/auth.module';
 import { APP_GUARD, DiscoveryModule } from '@nestjs/core';
 import { ThrottlerGuard } from '@nestjs/throttler';
-import { CsrfGuard } from '../security/csrf.guard';
-import { JwtAuthGuard } from '../security/jwt-auth.guard';
-import { PermissionGuard } from '../security/permission.guard';
+import { SECURITY_GUARDS } from '../security/security-guards';
 import { RouteAuditService } from '../security/route-audit.service';
 import { MailerModule } from '../mailer/mailer.module';
 import { RbacModule } from '@/modules/rbac/rbac.module';
@@ -34,9 +32,7 @@ import { StorageModule } from '../storage/storage.module';
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
-    { provide: APP_GUARD, useClass: JwtAuthGuard },
-    { provide: APP_GUARD, useClass: CsrfGuard },
-    { provide: APP_GUARD, useClass: PermissionGuard },
+    ...SECURITY_GUARDS.map((useClass) => ({ provide: APP_GUARD, useClass })),
     RouteAuditService,
   ],
 })

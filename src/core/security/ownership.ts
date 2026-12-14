@@ -2,11 +2,23 @@ import { AuthRequest } from '@/modules/auth/auth.types';
 import { AppException } from '../errors/app-exception';
 import { PermissionKey } from './permission-catalog';
 
+export interface ResolvedOwner {
+  ownerId: string;
+  /** Loaded resource; OwnershipGuard puts it into req.resource for the handler */
+  resource: unknown;
+}
+
+/** Loads a resource for @Ownership({ resolver }); null = resource not found */
+export interface OwnerResolver {
+  resolve(req: AuthRequest): Promise<ResolvedOwner | null>;
+}
+
 /**
+ * Check if the user owns the resource or has the required any permission.
  * Own resource → allowed. Someone else's → only with the *_any permission.
- * Call only in routes with @RequirePermission: PermissionGuard sets req.permissions.
+ * Requires req.permissions, which PermissionGuard sets.
  */
-export function assertOwnerOr(
+export function checkOwnership(
   req: AuthRequest,
   ownerId: string,
   anyPermission: PermissionKey,

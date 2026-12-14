@@ -1,19 +1,25 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Reflector } from '@nestjs/core';
+import { isUUID } from 'class-validator';
 
 import { ConfigService } from '@/core/config/config.service';
 import { UserStatus } from '@/modules/users/user.entity';
 import { UsersService } from '@/modules/users/users.service';
 import { AuthRequest } from '@/modules/auth/auth.types';
+import { ACCESS_TTL_SECONDS } from '@/modules/auth/auth-cookies.service';
 import { IS_PUBLIC } from './decorators';
 import { readMeta } from './read-meta';
 import { AppException } from '../errors/app-exception';
 
 interface AccessPayload {
-  sub: string;
-  token_use: string;
+  sub: unknown;
+  token_use: unknown;
+  iat: unknown;
+  exp: unknown;
 }
+
+const CLOCK_TOLERANCE_SECONDS = 5;
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -40,16 +46,35 @@ export class JwtAuthGuard implements CanActivate {
         issuer: this.config.get('JWT_ISSUER'),
         audience: this.config.get('JWT_AUDIENCE'),
         algorithms: ['HS256'],
+        // maxAge makes jsonwebtoken require iat and reject tokens older than the access TTL
+        maxAge: ACCESS_TTL_SECONDS,
+        clockTolerance: CLOCK_TOLERANCE_SECONDS,
       });
     } catch {
       throw invalidSession();
     }
-    if (payload.token_use !== 'access') throw invalidSession();
+    if (!this.hasValidClaims(payload)) throw invalidSession();
 
     const user = await this.users.findById(payload.sub);
     if (!user || user.status !== UserStatus.Active) throw invalidSession();
 
     request.user = user;
     return true;
+  }
+
+  /** jsonwebtoken checks exp only when present and never rejects iat from the future */
+  private hasValidClaims(
+    payload: AccessPayload,
+  ): payload is AccessPayload & { sub: string; iat: number; exp: number } {
+    const now = Math.floor(Date.now() / 1000);
+    return (
+      payload.token_use === 'access' &&
+      typeof payload.sub === 'string' &&
+      isUUID(payload.sub) &&
+      typeof payload.iat === 'number' &&
+      typeof payload.exp === 'number' &&
+      payload.iat <= now + CLOCK_TOLERANCE_SECONDS &&
+      payload.exp > payload.iat
+    );
   }
 }

@@ -9,12 +9,15 @@ import {
 } from '@nestjs/common';
 
 import { AppException } from '@/core/errors/app-exception';
-import { RequirePermission } from '@/core/security/decorators';
-import { assertOwnerOr } from '@/core/security/ownership';
+import { Ownership, RequirePermission } from '@/core/security/decorators';
 import type { AuthRequest } from '@/modules/auth/auth.types';
 import { ListHistoryQuery } from '@/modules/transformations/dto/list-history.query';
+import { HistoryItemOwnerResolver } from '@/modules/transformations/history-item-owner.resolver';
 import { mimeFor } from '@/modules/transformations/mime';
-import { TransformationHistoryService } from '@/modules/transformations/transformation-history.service';
+import {
+  HistoryRow,
+  TransformationHistoryService,
+} from '@/modules/transformations/transformation-history.service';
 
 @Controller('api/transformations/history')
 export class TransformationHistoryController {
@@ -22,35 +25,27 @@ export class TransformationHistoryController {
 
   @Get()
   @RequirePermission('transformations', 'history')
+  @Ownership('transformations@history_any', { query: 'userId' })
   list(@Req() req: AuthRequest, @Query() q: ListHistoryQuery) {
+    // ?userId= is already checked by OwnershipGuard; without it, scope to own history unless history_any
     const canSeeAll = req.permissions?.has('transformations@history_any');
-
-    let userId: string | undefined;
-    if (q.userId) {
-      assertOwnerOr(req, q.userId, 'transformations@history_any');
-      userId = q.userId;
-    } else if (!canSeeAll) {
-      userId = req.user!.id; // without history_any — only own history
-    }
+    const userId = q.userId ?? (canSeeAll ? undefined : req.user!.id);
 
     return this.history.list({ userId, limit: q.limit, cursor: q.cursor });
   }
 
   @Get(':itemId/download')
   @RequirePermission('transformations', 'download')
+  @Ownership('transformations@download_any', {
+    resolver: HistoryItemOwnerResolver,
+  })
   async download(
-    @Param('itemId', ParseUUIDPipe) itemId: string,
+    @Param('itemId', ParseUUIDPipe) _itemId: string,
     @Req() req: AuthRequest,
   ) {
-    const item = await this.history.findById(itemId);
-    if (!item) {
-      // 404 only after permission check: without download_any, foreign and non-existent IDs are indistinguishable
-      if (!req.permissions?.has('transformations@download_any')) {
-        throw new AppException('ownership_denied', 403);
-      }
-      throw new AppException('not_found', 404);
-    }
-    assertOwnerOr(req, item.user_id, 'transformations@download_any');
+    // Loaded and ownership-checked by OwnershipGuard; absent only for download_any holders
+    const item = req.resource as HistoryRow | undefined;
+    if (!item) throw new AppException('not_found', 404);
 
     const stream = await this.history.openResult(item);
     return new StreamableFile(stream, {

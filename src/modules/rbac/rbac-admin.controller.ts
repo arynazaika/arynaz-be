@@ -10,7 +10,7 @@ import {
   Put,
 } from '@nestjs/common';
 
-import { RequirePermission } from '@/core/security/decorators';
+import { NoOwnership, RequirePermission } from '@/core/security/decorators';
 
 import {
   GrantDto,
@@ -25,6 +25,7 @@ const Id = (name: string) => Param(name, ParseUUIDPipe);
 /** One class-level decorator covers all 14 endpoints */
 @Controller('admin/rbac')
 @RequirePermission('rbac', 'manage')
+@NoOwnership()
 export class RbacAdminController {
   constructor(private readonly rbac: RbacAdminService) {}
 
