@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, HttpCode, Ip, Post, Req, Res } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { toSafeProfile } from '@/modules/users/safe-profile';
@@ -42,10 +42,7 @@ export class AuthController {
     @Body() dto: ConfirmDto,
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
-    // magic link: "attemptId.secret"; OTP: два поля. Формат уже проверен в ConfirmDto
-    const [attemptId, secret] = dto.token
-      ? (dto.token.split('.') as [string, string])
-      : [dto.attemptId!, dto.code!];
+    const [attemptId, secret] = challengeCredentials(dto);
     const user = await this.auth.confirmRegistration(attemptId, secret);
     this.cookies.set(reply, await this.auth.issueTokens(user.id));
     return toSafeProfile(user);
@@ -61,13 +58,33 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(200)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } }) // 30 per minute per IP
   async login(
     @Body() dto: LoginDto,
+    @Ip() ip: string,
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
-    const user = await this.auth.login(dto);
-    this.cookies.set(reply, await this.auth.issueTokens(user.id));
+    const user = await this.auth.login(dto, ip);
 
+    if (this.auth.loginConfirmationEnabled()) {
+      reply.status(202); // Accepted: check your email, no cookies yet
+      return this.auth.startLoginChallenge(user);
+    }
+
+    this.cookies.set(reply, await this.auth.issueTokens(user.id));
+    return toSafeProfile(user);
+  }
+
+  @Post('login/confirm')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  async confirmLogin(
+    @Body() dto: ConfirmDto,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    const [attemptId, secret] = challengeCredentials(dto);
+    const user = await this.auth.confirmLogin(attemptId, secret);
+    this.cookies.set(reply, await this.auth.issueTokens(user.id));
     return toSafeProfile(user);
   }
 
@@ -89,4 +106,11 @@ export class AuthController {
   logout(@Res({ passthrough: true }) reply: FastifyReply) {
     this.cookies.clear(reply);
   }
+}
+
+/** Magic link: "attemptId.secret"; OTP: two fields. ConfirmDto already checked the format. */
+function challengeCredentials(dto: ConfirmDto): [string, string] {
+  return dto.token
+    ? (dto.token.split('.') as [string, string])
+    : [dto.attemptId!, dto.code!];
 }

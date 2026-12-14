@@ -61,6 +61,10 @@ export const configValidationSchema = Joi.object<Config>({
     .valid('otp', 'magic_link')
     .default('otp'),
   REGISTRATION_EMAIL_CONFIRMATION_ENABLED: Joi.boolean().default(true),
+  LOGIN_CONFIRMATION_METHOD: Joi.string()
+    .valid('otp', 'magic_link')
+    .default('otp'),
+  LOGIN_EMAIL_CONFIRMATION_ENABLED: Joi.boolean().default(false),
   RBAC_BOOTSTRAP_ADMIN_USER_ID: Joi.string().uuid().empty('').optional(),
 
   STORAGE_DRIVER: Joi.string()

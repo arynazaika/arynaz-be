@@ -18,6 +18,17 @@ export type ChallengeTable =
   | 'login_challenges'
   | 'email_change_challenges';
 
+export type ChallengePurpose = 'registration' | 'login';
+
+const EMAIL_SUBJECT: Record<ChallengePurpose, string> = {
+  registration: 'Email Confirmation',
+  login: 'Sign-in Confirmation',
+};
+const LINK_PATH: Record<ChallengePurpose, string> = {
+  registration: '/confirm',
+  login: '/login/confirm',
+};
+
 export interface ChallengeResponse {
   confirmationRequired: true;
   method: Method;
@@ -135,12 +146,13 @@ export class ChallengeService {
     method: Method,
     attemptId: string,
     secret: string,
+    purpose: ChallengePurpose = 'registration',
   ) {
     const text =
       method === 'otp'
         ? `Your code: ${secret}. It is valid for 10 minutes.`
-        : `Click the link: ${this.frontendUrl}/confirm#token=${attemptId}.${secret}`;
-    await this.mailer.send(email, 'Email Confirmation', text); // SMTP → 503 из SmtpMailer
+        : `Click the link: ${this.frontendUrl}${LINK_PATH[purpose]}#token=${attemptId}.${secret}`;
+    await this.mailer.send(email, EMAIL_SUBJECT[purpose], text); // SMTP → 503 из SmtpMailer
   }
 
   toResponse(attemptId: string, method: Method): ChallengeResponse {
@@ -158,6 +170,7 @@ export class ChallengeService {
     userId: string,
     email: string,
     method: Method,
+    purpose: ChallengePurpose = 'registration',
   ): Promise<ChallengeResponse> {
     const { attemptId, secret } = await this.dataSource.transaction(
       async (em) => {
@@ -165,7 +178,7 @@ export class ChallengeService {
         return this.insert(em, table, userId, method);
       },
     );
-    await this.sendEmail(email, method, attemptId, secret);
+    await this.sendEmail(email, method, attemptId, secret, purpose);
     return this.toResponse(attemptId, method);
   }
 

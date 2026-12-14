@@ -28,6 +28,9 @@ import {
   Method,
 } from './challenges/challenge.service';
 
+export const LOGIN_MAX_FAILURES = 5;
+export const LOGIN_FAILURE_WINDOW_MS = 15 * 60_000; // 15 minutes
+
 /**
  * What register() produced. The controller turns it into
  * 201 + Safe Profile (active) or 202 + challenge (pending).
@@ -93,7 +96,12 @@ export class AuthService implements OnModuleInit {
     }
   }
 
-  async login(dto: LoginDto): Promise<User> {
+  async login(dto: LoginDto, ip: string): Promise<User> {
+    const failKey = `login-fail:${dto.email}:${ip}`;
+    if ((await this.limits.peek(failKey)) >= LOGIN_MAX_FAILURES) {
+      throw new AppException('rate_limit_exceeded', 429);
+    }
+
     const user = await this.users.findByEmail(dto.email);
 
     const passwordOk = await argon2.verify(
@@ -102,9 +110,48 @@ export class AuthService implements OnModuleInit {
     );
 
     if (!user || !passwordOk || user.status !== UserStatus.Active) {
+      await this.limits.hit(failKey, LOGIN_FAILURE_WINDOW_MS);
       throw new UnauthorizedException({ code: 'invalid_credentials' });
     }
 
+    return user;
+  }
+
+  loginConfirmationEnabled(): boolean {
+    return (
+      String(this.config.get('LOGIN_EMAIL_CONFIRMATION_ENABLED')) === 'true'
+    );
+  }
+
+  /**
+   * Second step of login: after the password was accepted, email a code/link.
+   * A new login replaces the previous unconfirmed challenge ('replaced').
+   * The email is sent after commit, so a rolled-back code is never mailed.
+   */
+  startLoginChallenge(user: User): Promise<ChallengeResponse> {
+    const method = (this.config.get('LOGIN_CONFIRMATION_METHOD') ??
+      'otp') as Method;
+    return this.challenges.create(
+      'login_challenges',
+      user.id,
+      user.email,
+      method,
+      'login',
+    );
+  }
+
+  async confirmLogin(attemptId: string, secret: string): Promise<User> {
+    const userId = await this.challenges.verify(
+      'login_challenges',
+      attemptId,
+      secret,
+      { requiredStatus: UserStatus.Active },
+    );
+
+    const user = await this.users.findById(userId);
+    if (!user || user.status !== UserStatus.Active) {
+      throw new AppException('bad_request', 400);
+    }
     return user;
   }
 
@@ -133,12 +180,7 @@ export class AuthService implements OnModuleInit {
       },
     );
 
-    return {
-      accessToken,
-      refreshToken,
-      ACCESS_TTL_SECONDS,
-      REFRESH_TTL_SECONDS,
-    };
+    return { accessToken, refreshToken };
   }
 
   async verifyRefreshToken(token: string | undefined): Promise<string> {

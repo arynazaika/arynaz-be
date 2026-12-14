@@ -49,6 +49,8 @@ export interface Config {
   SMTP_FROM?: string;
   REGISTRATION_CONFIRMATION_METHOD?: 'otp' | 'magic_link';
   REGISTRATION_EMAIL_CONFIRMATION_ENABLED?: boolean;
+  LOGIN_CONFIRMATION_METHOD?: 'otp' | 'magic_link';
+  LOGIN_EMAIL_CONFIRMATION_ENABLED?: boolean;
   RBAC_BOOTSTRAP_ADMIN_USER_ID?: string;
 
   /**
