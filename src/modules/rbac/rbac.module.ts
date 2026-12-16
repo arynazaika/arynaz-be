@@ -8,7 +8,6 @@ import { RbacBootstrapService } from './rbac-bootstrap.service';
 @Module({
   controllers: [RbacAdminController],
   providers: [RbacBootstrapService, PolicySnapshotService, RbacAdminService],
-  // RbacAdminService is exported for stage 4: user deletion checks the admin invariant
   exports: [PolicySnapshotService, RbacAdminService],
 })
 export class RbacModule {}

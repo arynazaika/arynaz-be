@@ -1,7 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 
 import { ReadinessService } from '@/core/health/readiness.service';
+import { buildPolicy, PolicyGraph, PolicyRows } from './policy-graph';
 
 export interface PolicySnapshot {
   version: number;
@@ -9,34 +10,44 @@ export interface PolicySnapshot {
   permissionsByUser: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
+export interface FullPolicySnapshot extends PolicySnapshot {
+  graph: PolicyGraph;
+}
+
 const NO_PERMISSIONS: ReadonlySet<string> = new Set();
+const MAX_LOADS_PER_REQUEST = 3;
 
 @Injectable()
 export class PolicySnapshotService {
   private readonly logger = new Logger(PolicySnapshotService.name);
-  private snapshot: PolicySnapshot | null = null;
-  private reloading: Promise<PolicySnapshot> | null = null;
+  private snapshot: FullPolicySnapshot | null = null;
+  private reloading: Promise<FullPolicySnapshot> | null = null;
 
   constructor(
     private readonly dataSource: DataSource,
     private readonly readiness: ReadinessService,
   ) {}
 
-  /** Actual snapshot. Throws if DB is unavailable or loading failed. */
-  async getFresh(): Promise<PolicySnapshot> {
+  async getFresh(): Promise<FullPolicySnapshot> {
     try {
       const [row] = await this.dataSource.query<{ version: string }[]>(
         `SELECT version FROM rbac_policy_state WHERE id = 1`,
       );
       const dbVersion = Number(row.version);
-      if (this.snapshot && this.snapshot.version >= dbVersion) {
-        return this.snapshot;
-      }
 
-      this.reloading ??= this.load().finally(() => {
-        this.reloading = null;
-      });
-      return await this.reloading;
+      let current = this.snapshot;
+      for (let i = 0; !current || current.version < dbVersion; i++) {
+        if (i === MAX_LOADS_PER_REQUEST) {
+          throw new Error(
+            `RBAC snapshot v${current?.version ?? 'none'} is behind DB version v${dbVersion}`,
+          );
+        }
+        this.reloading ??= this.load().finally(() => {
+          this.reloading = null;
+        });
+        current = await this.reloading;
+      }
+      return current;
     } catch (e) {
       this.logger.error('RBAC snapshot unavailable', e as Error);
       this.readiness.set('rbacSnapshot', false);
@@ -48,39 +59,54 @@ export class PolicySnapshotService {
     return snapshot.permissionsByUser.get(userId) ?? NO_PERMISSIONS;
   }
 
-  private load(): Promise<PolicySnapshot> {
-    return this.dataSource.transaction('REPEATABLE READ', async (em) => {
-      const [state] = await em.query<{ version: string }[]>(
-        `SELECT version FROM rbac_policy_state WHERE id = 1`,
+  private async load(): Promise<FullPolicySnapshot> {
+    const rows = await this.dataSource.transaction('REPEATABLE READ', (em) =>
+      this.readRows(em),
+    );
+
+    const built = buildPolicy(rows);
+    if (built.catalogDrift.length > 0) {
+      this.logger.warn(
+        `RBAC catalog entries missing from the DB: ${built.catalogDrift.join(', ')}`,
       );
+    }
 
-      const rows = await em.query<
-        { user_id: string; perm: string; action: string }[]
-      >(`
-          SELECT DISTINCT ur.user_id, p.name AS perm, pa.name AS action
-          FROM user_roles ur
-          JOIN grants g              ON g.role_id = ur.role_id
-          JOIN permissions p         ON p.id = g.permission_id
-          JOIN permission_actions pa ON pa.permission_id = p.id
-          LEFT JOIN grant_actions ga ON ga.grant_id = g.id
-                                    AND ga.permission_action_id = pa.id
-          WHERE g.all_actions OR ga.grant_id IS NOT NULL`);
+    const next: FullPolicySnapshot = {
+      version: built.version,
+      graph: built.graph,
+      permissionsByUser: built.permissionsByUser,
+    };
 
-      const permissionsByUser = new Map<string, Set<string>>();
-      for (const r of rows) {
-        let set = permissionsByUser.get(r.user_id);
-        if (!set) permissionsByUser.set(r.user_id, (set = new Set()));
-        set.add(`${r.perm}@${r.action}`);
-      }
-
-      const next: PolicySnapshot = {
-        version: Number(state.version),
-        permissionsByUser,
-      };
+    if (!this.snapshot || next.version >= this.snapshot.version) {
       this.snapshot = next;
-      this.readiness.set('rbacSnapshot', true);
-      this.logger.log(`RBAC snapshot v${next.version}: ${rows.length} rows`);
-      return next;
-    });
+    }
+    this.readiness.set('rbacSnapshot', true);
+    this.logger.log(
+      `RBAC snapshot v${next.version}: ${next.graph.roles.size} roles, ` +
+        `${next.graph.permissions.size} permissions, ${next.graph.grants.size} grants, ` +
+        `${next.graph.userRoles.size} users with roles`,
+    );
+    return next;
+  }
+
+  private async readRows(em: EntityManager): Promise<PolicyRows> {
+    const [state] = await em.query<{ version: string }[]>(
+      `SELECT version FROM rbac_policy_state WHERE id = 1`,
+    );
+    return {
+      version: state.version,
+      roles: await em.query(`SELECT id, name FROM roles`),
+      permissions: await em.query(`SELECT id, name FROM permissions`),
+      actions: await em.query(
+        `SELECT id, permission_id, name FROM permission_actions`,
+      ),
+      grants: await em.query(
+        `SELECT id, role_id, permission_id, all_actions FROM grants`,
+      ),
+      grantActions: await em.query(
+        `SELECT grant_id, permission_action_id FROM grant_actions`,
+      ),
+      userRoles: await em.query(`SELECT user_id, role_id FROM user_roles`),
+    };
   }
 }

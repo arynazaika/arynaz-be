@@ -22,7 +22,6 @@ import { RbacAdminService } from './rbac-admin.service';
 
 const Id = (name: string) => Param(name, ParseUUIDPipe);
 
-/** One class-level decorator covers all 14 endpoints */
 @Controller('admin/rbac')
 @RequirePermission('rbac', 'manage')
 @NoOwnership()
