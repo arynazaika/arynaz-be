@@ -10,15 +10,21 @@ import {
   Param,
   ParseUUIDPipe,
   Patch,
+  Post,
   Put,
   Req,
   Res,
   StreamableFile,
   Headers,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 
 import { AppException } from '@/core/errors/app-exception';
-import { Ownership, RequirePermission } from '@/core/security/decorators';
+import {
+  AllowUserStatuses,
+  Ownership,
+  RequirePermission,
+} from '@/core/security/decorators';
 import type { AuthRequest } from '@/modules/auth/auth.types';
 
 import { toSafeProfile } from './safe-profile';
@@ -26,6 +32,8 @@ import { UsersService } from './users.service';
 import { AvatarService } from './avatar.service';
 import { EmailChangeService } from './email-change.service';
 import { UpdateProfileDto } from './dto/pdate-profile.dto';
+import { ConfirmEmailChangeDto } from './dto/confirm-email-change.dto';
+import { UserStatus } from './user.entity';
 import { AccountDeletionService } from './deletion/account-deletion.service';
 
 @Controller('users')
@@ -101,8 +109,27 @@ export class UsersController {
     return toSafeProfile(user);
   }
 
+  /**
+   * Second step of the email change started by PATCH /users/:userId.
+   * Tokens are bound to the user id, not the email, so the session stays.
+   */
+  @Post(':userId/email/confirm')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @RequirePermission('users', 'update')
+  @Ownership('users@update_any', { param: 'userId' })
+  async confirmEmailChange(
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Body() dto: ConfirmEmailChangeDto,
+  ) {
+    return toSafeProfile(
+      await this.emailChange.confirm(userId, dto.attemptId, dto.code),
+    );
+  }
+
   @Delete(':userId')
   @HttpCode(202)
+  @AllowUserStatuses(UserStatus.Active, UserStatus.Deleting, UserStatus.Deleted)
   @RequirePermission('users', 'delete')
   @Ownership('users@delete_any', { param: 'userId' })
   async remove(

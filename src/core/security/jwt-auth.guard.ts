@@ -8,7 +8,7 @@ import { UserStatus } from '@/modules/users/user.entity';
 import { UsersService } from '@/modules/users/users.service';
 import { AuthRequest } from '@/modules/auth/auth.types';
 import { ACCESS_TTL_SECONDS } from '@/modules/auth/auth-cookies.service';
-import { IS_PUBLIC } from './decorators';
+import { ALLOWED_USER_STATUSES, IS_PUBLIC } from './decorators';
 import { readMeta } from './read-meta';
 import { AppException } from '../errors/app-exception';
 
@@ -56,7 +56,12 @@ export class JwtAuthGuard implements CanActivate {
     if (!this.hasValidClaims(payload)) throw invalidSession();
 
     const user = await this.users.findById(payload.sub);
-    if (!user || user.status !== UserStatus.Active) throw invalidSession();
+    const allowed = readMeta<UserStatus[]>(
+      this.reflector,
+      ALLOWED_USER_STATUSES,
+      context,
+    ) ?? [UserStatus.Active];
+    if (!user || !allowed.includes(user.status)) throw invalidSession();
 
     request.user = user;
     return true;
