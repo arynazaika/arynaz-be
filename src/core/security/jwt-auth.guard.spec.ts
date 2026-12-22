@@ -6,6 +6,7 @@ import { ConfigService } from '@/core/config/config.service';
 import { UserStatus } from '@/modules/users/user.entity';
 import { UsersService } from '@/modules/users/users.service';
 import { AuthRequest } from '@/modules/auth/auth.types';
+import { SessionsService } from '@/modules/auth/sessions/sessions.service';
 import { Public } from './decorators';
 import { JwtAuthGuard } from './jwt-auth.guard';
 
@@ -16,6 +17,7 @@ const ENV: Record<string, string> = {
   JWT_AUDIENCE: 'test-audience',
 };
 const USER_ID = '11111111-1111-4111-8111-111111111111';
+const SESSION_ID = '33333333-3333-4333-8333-333333333333';
 
 class TestController {
   @Public()
@@ -30,6 +32,7 @@ describe('JwtAuthGuard', () => {
   const jwt = new JwtService();
   const config = { get: (key: string) => ENV[key] } as ConfigService;
   let users: { findById: jest.Mock };
+  let sessions: { isLive: jest.Mock };
   let guard: JwtAuthGuard;
 
   /**
@@ -42,9 +45,12 @@ describe('JwtAuthGuard', () => {
   ) =>
     jwt.sign(
       Object.fromEntries(
-        Object.entries({ sub: USER_ID, token_use: 'access', ...claims }).filter(
-          ([, value]) => value !== undefined,
-        ),
+        Object.entries({
+          sub: USER_ID,
+          sid: SESSION_ID,
+          token_use: 'access',
+          ...claims,
+        }).filter(([, value]) => value !== undefined),
       ),
       {
         secret: ENV.JWT_ACCESS_SECRET,
@@ -86,11 +92,13 @@ describe('JwtAuthGuard', () => {
         .fn()
         .mockResolvedValue({ id: USER_ID, status: UserStatus.Active }),
     };
+    sessions = { isLive: jest.fn().mockResolvedValue(true) };
     guard = new JwtAuthGuard(
       new Reflector(),
       jwt,
       config,
       users as unknown as UsersService,
+      sessions as unknown as SessionsService,
     );
   });
 
@@ -142,6 +150,8 @@ describe('JwtAuthGuard', () => {
       ['exp not after iat', () => sign({ iat: now(), exp: now() })],
       ['a non-UUID sub', () => sign({ sub: 'not-a-uuid' })],
       ['a non-string sub', () => sign({ sub: 42 })],
+      ['no sid', () => sign({ sid: undefined })],
+      ['a non-UUID sid', () => sign({ sid: 'not-a-uuid' })],
     ])('rejects a token with %s', async (_name, token) => {
       await expectInvalidSession(withCookie(token()));
       expect(users.findById).not.toHaveBeenCalled();
@@ -181,6 +191,14 @@ describe('JwtAuthGuard', () => {
     it('rejects garbage in the cookie', async () => {
       await expectInvalidSession(withCookie('not.a.jwt'));
     });
+  });
+
+  it('rejects a valid token whose session was revoked or expired', async () => {
+    sessions.isLive.mockResolvedValue(false);
+    const req = withCookie(sign());
+    await expectInvalidSession(req);
+    expect(sessions.isLive).toHaveBeenCalledWith(SESSION_ID, USER_ID);
+    expect(req.user).toBeUndefined();
   });
 
   describe('stage 2: subject existence and status', () => {

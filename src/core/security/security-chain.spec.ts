@@ -11,6 +11,7 @@ import { Test } from '@nestjs/testing';
 import { ConfigService } from '@/core/config/config.service';
 import { AllExceptionsFilter } from '@/core/errors/all-exceptions.filter';
 import type { AuthRequest } from '@/modules/auth/auth.types';
+import { SessionsService } from '@/modules/auth/sessions/sessions.service';
 import {
   PolicySnapshot,
   PolicySnapshotService,
@@ -40,6 +41,7 @@ const API_HOST = 'api.example.com';
 const FRONTEND = 'https://app.example.com';
 const ME = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
+const SESSION = '33333333-3333-4333-8333-333333333333';
 
 const reached = jest.fn();
 
@@ -81,12 +83,13 @@ describe('Unified security chain (HTTP)', () => {
   let app: NestFastifyApplication;
   let jwt: JwtService;
   const users = { findById: jest.fn() };
+  const sessions = { isLive: jest.fn() };
   const policy = { getFresh: jest.fn(), permissionsOf: jest.fn() };
   let granted: string[];
 
   const token = (sub = ME) =>
     jwt.sign(
-      { sub, token_use: 'access' },
+      { sub, sid: SESSION, token_use: 'access' },
       {
         secret: ENV.JWT_ACCESS_SECRET,
         algorithm: 'HS256',
@@ -131,6 +134,7 @@ describe('Unified security chain (HTTP)', () => {
         })),
         { provide: ConfigService, useValue: { get: (k: string) => ENV[k] } },
         { provide: UsersService, useValue: users },
+        { provide: SessionsService, useValue: sessions },
         { provide: PolicySnapshotService, useValue: policy },
       ],
     }).compile();
@@ -153,6 +157,7 @@ describe('Unified security chain (HTTP)', () => {
     users.findById.mockImplementation((id: string) =>
       Promise.resolve({ id, status: UserStatus.Active }),
     );
+    sessions.isLive.mockResolvedValue(true);
     policy.getFresh.mockImplementation(() =>
       Promise.resolve({ version: 1, permissionsByUser: new Map() }),
     );
@@ -215,6 +220,14 @@ describe('Unified security chain (HTTP)', () => {
       UserStatus.Deleted,
     ])('stage 2: user with status %s → 401', async (status) => {
       users.findById.mockResolvedValue({ id: ME, status });
+      await expect(call('GET', `/t/users/${ME}`)).resolves.toEqual({
+        status: 401,
+        code: 'invalid_session',
+      });
+    });
+
+    it('stage 2: revoked session → 401', async () => {
+      sessions.isLive.mockResolvedValue(false);
       await expect(call('GET', `/t/users/${ME}`)).resolves.toEqual({
         status: 401,
         code: 'invalid_session',

@@ -8,12 +8,14 @@ import { UserStatus } from '@/modules/users/user.entity';
 import { UsersService } from '@/modules/users/users.service';
 import { AuthRequest } from '@/modules/auth/auth.types';
 import { ACCESS_TTL_SECONDS } from '@/modules/auth/auth-cookies.service';
+import { SessionsService } from '@/modules/auth/sessions/sessions.service';
 import { ALLOWED_USER_STATUSES, IS_PUBLIC } from './decorators';
 import { readMeta } from './read-meta';
 import { AppException } from '../errors/app-exception';
 
 interface AccessPayload {
   sub: unknown;
+  sid: unknown;
   token_use: unknown;
   iat: unknown;
   exp: unknown;
@@ -28,6 +30,7 @@ export class JwtAuthGuard implements CanActivate {
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
     private readonly users: UsersService,
+    private readonly sessions: SessionsService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -63,19 +66,28 @@ export class JwtAuthGuard implements CanActivate {
     ) ?? [UserStatus.Active];
     if (!user || !allowed.includes(user.status)) throw invalidSession();
 
+    if (!(await this.sessions.isLive(payload.sid, user.id))) {
+      throw invalidSession();
+    }
+
     request.user = user;
     return true;
   }
 
   /** jsonwebtoken checks exp only when present and never rejects iat from the future */
-  private hasValidClaims(
-    payload: AccessPayload,
-  ): payload is AccessPayload & { sub: string; iat: number; exp: number } {
+  private hasValidClaims(payload: AccessPayload): payload is AccessPayload & {
+    sub: string;
+    sid: string;
+    iat: number;
+    exp: number;
+  } {
     const now = Math.floor(Date.now() / 1000);
     return (
       payload.token_use === 'access' &&
       typeof payload.sub === 'string' &&
       isUUID(payload.sub) &&
+      typeof payload.sid === 'string' &&
+      isUUID(payload.sid) &&
       typeof payload.iat === 'number' &&
       typeof payload.exp === 'number' &&
       payload.iat <= now + CLOCK_TOLERANCE_SECONDS &&

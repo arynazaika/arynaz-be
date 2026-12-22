@@ -95,16 +95,20 @@ export class AuthController {
     @Req() req: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
-    const userId = await this.auth.verifyRefreshToken(
-      req.cookies.refresh_token,
+    this.cookies.set(
+      reply,
+      await this.auth.refreshTokens(req.cookies.refresh_token),
     );
-    this.cookies.set(reply, await this.auth.issueTokens(userId));
   }
 
   @Post('logout')
   @HttpCode(204)
-  logout(@Res({ passthrough: true }) reply: FastifyReply) {
+  async logout(
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
     this.cookies.clear(reply);
+    await this.auth.logout(req.cookies.refresh_token);
   }
 }
 

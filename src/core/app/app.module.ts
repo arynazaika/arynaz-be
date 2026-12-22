@@ -7,6 +7,7 @@ import { ThrottlerModule } from '@/core/throttler/throttler.module';
 
 import { UsersModule } from '@/modules/users/users.module';
 import { AuthModule } from '@/modules/auth/auth.module';
+import { SessionsModule } from '@/modules/auth/sessions/sessions.module';
 import { APP_GUARD, DiscoveryModule } from '@nestjs/core';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { SECURITY_GUARDS } from '../security/security-guards';
@@ -25,6 +26,7 @@ import { StorageModule } from '../storage/storage.module';
     DiscoveryModule,
     UsersModule,
     AuthModule,
+    SessionsModule,
     MailerModule,
     RbacModule,
     StorageModule,

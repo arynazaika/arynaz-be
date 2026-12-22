@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
+import { isUUID } from 'class-validator';
 import { DataSource } from 'typeorm';
 
 import { ConfigService } from '@/core/config/config.service';
@@ -13,10 +14,7 @@ import { UsersService } from '@/modules/users/users.service';
 
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
-import {
-  ACCESS_TTL_SECONDS,
-  REFRESH_TTL_SECONDS,
-} from './auth-cookies.service';
+import { ACCESS_TTL_SECONDS, AuthTokens } from './auth-cookies.service';
 import { AppException } from '@/core/errors/app-exception';
 import { assignDefaultRole, isUniqueViolation } from '@/core/db/pg-errors';
 import { randomUUID } from 'crypto';
@@ -27,6 +25,8 @@ import {
   ChallengeService,
   Method,
 } from './challenges/challenge.service';
+import { SessionGrant, SessionsService } from './sessions/sessions.service';
+import { SessionRevokedReason } from './sessions/user-session.entity';
 
 export const LOGIN_MAX_FAILURES = 5;
 export const LOGIN_FAILURE_WINDOW_MS = 15 * 60_000; // 15 minutes
@@ -38,6 +38,12 @@ export const LOGIN_FAILURE_WINDOW_MS = 15 * 60_000; // 15 minutes
 export type RegisterResult =
   | { status: 'active'; user: User }
   | { status: 'pending'; challenge: ChallengeResponse };
+
+interface RefreshClaims {
+  sub: string;
+  sid: string;
+  jti: string;
+}
 
 @Injectable()
 export class AuthService implements OnModuleInit {
@@ -51,6 +57,7 @@ export class AuthService implements OnModuleInit {
     private readonly challenges: ChallengeService,
     private readonly mailer: Mailer,
     private readonly limits: RateLimitService,
+    private readonly sessions: SessionsService,
   ) {}
 
   async onModuleInit() {
@@ -155,56 +162,82 @@ export class AuthService implements OnModuleInit {
     return user;
   }
 
-  async issueTokens(userId: string) {
+  async issueTokens(userId: string): Promise<AuthTokens> {
+    return this.signTokens(await this.sessions.create(userId));
+  }
+
+  async refreshTokens(token: string | undefined): Promise<AuthTokens> {
+    const claims = await this.readRefreshToken(token);
+    if (!claims) throw new AppException('invalid_session', 401);
+
+    return this.signTokens(
+      await this.sessions.rotate(claims.sid, claims.sub, claims.jti),
+    );
+  }
+
+  async logout(token: string | undefined): Promise<void> {
+    const claims = await this.readRefreshToken(token);
+
+    if (claims) {
+      await this.sessions.revoke(claims.sid, SessionRevokedReason.Logout);
+    }
+  }
+
+  private async signTokens(grant: SessionGrant): Promise<AuthTokens> {
     const common = {
       issuer: this.config.get('JWT_ISSUER'),
       audience: this.config.get('JWT_AUDIENCE'),
       algorithm: 'HS256' as const,
     };
+    const claims = { sub: grant.userId, sid: grant.sessionId };
 
     const accessToken = await this.jwt.signAsync(
-      { sub: userId, token_use: 'access' },
+      { ...claims, token_use: 'access' },
       {
         ...common,
         secret: this.config.get('JWT_ACCESS_SECRET'),
         expiresIn: ACCESS_TTL_SECONDS,
       },
     );
+    if (!grant.refresh) return { accessToken };
 
+    const { jti, expiresInSeconds } = grant.refresh;
     const refreshToken = await this.jwt.signAsync(
-      { sub: userId, token_use: 'refresh' },
+      { ...claims, jti, token_use: 'refresh' },
       {
         ...common,
         secret: this.config.get('JWT_REFRESH_SECRET'),
-        expiresIn: REFRESH_TTL_SECONDS,
+        expiresIn: expiresInSeconds,
       },
     );
 
-    return { accessToken, refreshToken };
+    return {
+      accessToken,
+      refresh: { token: refreshToken, maxAgeSeconds: expiresInSeconds },
+    };
   }
 
-  async verifyRefreshToken(token: string | undefined): Promise<string> {
-    const invalid = () => new AppException('invalid_session', 401);
-    if (!token) throw invalid();
+  private async readRefreshToken(
+    token: string | undefined,
+  ): Promise<RefreshClaims | null> {
+    if (!token) return null;
 
-    let payload: { sub: string; token_use: string };
+    let payload: Record<string, unknown>;
     try {
-      payload = await this.jwt.verifyAsync(token, {
+      payload = await this.jwt.verifyAsync<Record<string, unknown>>(token, {
         secret: this.config.get('JWT_REFRESH_SECRET'),
         issuer: this.config.get('JWT_ISSUER'),
         audience: this.config.get('JWT_AUDIENCE'),
         algorithms: ['HS256'],
       });
     } catch {
-      throw invalid();
+      return null;
     }
 
-    if (payload.token_use !== 'refresh') throw invalid();
-
-    const user = await this.users.findById(payload.sub);
-    if (!user || user.status !== UserStatus.Active) throw invalid();
-
-    return user.id;
+    const { sub, sid, jti, token_use } = payload;
+    if (token_use !== 'refresh') return null;
+    if (!isUUID(sub) || !isUUID(sid) || !isUUID(jti)) return null;
+    return { sub, sid, jti } as RefreshClaims;
   }
 
   /**
