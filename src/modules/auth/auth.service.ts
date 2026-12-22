@@ -25,7 +25,11 @@ import {
   ChallengeService,
   Method,
 } from './challenges/challenge.service';
-import { SessionGrant, SessionsService } from './sessions/sessions.service';
+import {
+  SessionGrant,
+  SessionsService,
+  VerifiedUser,
+} from './sessions/sessions.service';
 import { SessionRevokedReason } from './sessions/user-session.entity';
 
 export const LOGIN_MAX_FAILURES = 5;
@@ -144,26 +148,29 @@ export class AuthService implements OnModuleInit {
       user.email,
       method,
       'login',
+      (em) => this.sessions.lockVerifiedUser(em, user),
     );
   }
 
   async confirmLogin(attemptId: string, secret: string): Promise<User> {
-    const userId = await this.challenges.verify(
-      'login_challenges',
-      attemptId,
-      secret,
-      { requiredStatus: UserStatus.Active },
-    );
+    let user: User | null = null as User | null;
+    await this.challenges.verify('login_challenges', attemptId, secret, {
+      requiredStatus: UserStatus.Active,
+      // Read while the code is still locked: a password change after this
+      // point leaves us with the old hash, and issueTokens() rejects it
+      onConfirmed: async (em, userId) => {
+        user = await em.findOneBy(User, { id: userId });
+      },
+    });
 
-    const user = await this.users.findById(userId);
     if (!user || user.status !== UserStatus.Active) {
       throw new AppException('bad_request', 400);
     }
     return user;
   }
 
-  async issueTokens(userId: string): Promise<AuthTokens> {
-    return this.signTokens(await this.sessions.create(userId));
+  async issueTokens(user: VerifiedUser): Promise<AuthTokens> {
+    return this.signTokens(await this.sessions.create(user));
   }
 
   async refreshTokens(token: string | undefined): Promise<AuthTokens> {

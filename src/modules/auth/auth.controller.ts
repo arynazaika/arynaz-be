@@ -44,7 +44,7 @@ export class AuthController {
   ) {
     const [attemptId, secret] = challengeCredentials(dto);
     const user = await this.auth.confirmRegistration(attemptId, secret);
-    this.cookies.set(reply, await this.auth.issueTokens(user.id));
+    this.cookies.set(reply, await this.auth.issueTokens(user));
     return toSafeProfile(user);
   }
 
@@ -71,7 +71,7 @@ export class AuthController {
       return this.auth.startLoginChallenge(user);
     }
 
-    this.cookies.set(reply, await this.auth.issueTokens(user.id));
+    this.cookies.set(reply, await this.auth.issueTokens(user));
     return toSafeProfile(user);
   }
 
@@ -84,7 +84,7 @@ export class AuthController {
   ) {
     const [attemptId, secret] = challengeCredentials(dto);
     const user = await this.auth.confirmLogin(attemptId, secret);
-    this.cookies.set(reply, await this.auth.issueTokens(user.id));
+    this.cookies.set(reply, await this.auth.issueTokens(user));
     return toSafeProfile(user);
   }
 

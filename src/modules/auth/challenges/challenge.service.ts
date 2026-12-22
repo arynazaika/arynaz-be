@@ -171,9 +171,12 @@ export class ChallengeService {
     email: string,
     method: Method,
     purpose: ChallengePurpose = 'registration',
+    /** Runs first in the transaction; throwing means no challenge is created */
+    precondition?: (em: EntityManager) => Promise<void>,
   ): Promise<ChallengeResponse> {
     const { attemptId, secret } = await this.dataSource.transaction(
       async (em) => {
+        await precondition?.(em);
         await this.retireActive(em, table, userId, 'replaced');
         return this.insert(em, table, userId, method);
       },

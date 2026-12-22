@@ -112,6 +112,7 @@ describe('JwtAuthGuard', () => {
     await expect(guard.canActivate(context(req))).resolves.toBe(true);
     expect(users.findById).toHaveBeenCalledWith(USER_ID);
     expect(req.user).toMatchObject({ id: USER_ID });
+    expect(req.sessionId).toBe(SESSION_ID);
   });
 
   describe('stage 1: token extraction', () => {

@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { DataSource, IsNull, MoreThan } from 'typeorm';
+import { DataSource, EntityManager, IsNull, MoreThan } from 'typeorm';
 
 import { AppException } from '@/core/errors/app-exception';
 import { User, UserStatus } from '@/modules/users/user.entity';
@@ -28,6 +28,8 @@ export interface SessionGrant {
   refresh?: RefreshGrant;
 }
 
+export type VerifiedUser = Pick<User, 'id' | 'passwordHash'>;
+
 const invalidSession = () => new AppException('invalid_session', 401);
 
 @Injectable()
@@ -36,20 +38,15 @@ export class SessionsService {
 
   constructor(private readonly dataSource: DataSource) {}
 
-  create(userId: string): Promise<SessionGrant> {
+  create(user: VerifiedUser): Promise<SessionGrant> {
     return this.dataSource.transaction(async (em) => {
-      // FOR SHARE: the status cannot change until the session is saved
-      const user = await em.findOne(User, {
-        where: { id: userId },
-        lock: { mode: 'pessimistic_read' },
-      });
-      if (user?.status !== UserStatus.Active) throw invalidSession();
+      await this.lockVerifiedUser(em, user);
 
       const now = Date.now();
       const absoluteExpiresAt = new Date(now + SESSION_MAX_SECONDS * 1000);
       const session = await em.save(
         em.create(UserSession, {
-          userId,
+          userId: user.id,
           currentJti: randomUUID(),
           expiresAt: idleExpiry(now, absoluteExpiresAt),
           absoluteExpiresAt,
@@ -57,6 +54,24 @@ export class SessionsService {
       );
       return toGrant(session, now);
     });
+  }
+
+  /**
+   * A login takes a while after the password check. Rejects it if the user was
+   * blocked or changed the password meanwhile, and (FOR SHARE) keeps both from
+   * happening until the caller's transaction ends.
+   */
+  async lockVerifiedUser(em: EntityManager, user: VerifiedUser): Promise<void> {
+    const current = await em.findOne(User, {
+      where: { id: user.id },
+      lock: { mode: 'pessimistic_read' },
+    });
+    if (
+      current?.status !== UserStatus.Active ||
+      current.passwordHash !== user.passwordHash
+    ) {
+      throw invalidSession();
+    }
   }
 
   /**
@@ -132,6 +147,19 @@ export class SessionsService {
         { id: sessionId, revokedAt: IsNull() },
         { revokedAt: new Date(), revokedReason: reason },
       );
+  }
+
+  /** The caller must hold the user row lock, or a new session could slip in */
+  async revokeAll(
+    em: EntityManager,
+    userId: string,
+    reason: SessionRevokedReason,
+  ): Promise<void> {
+    await em.update(
+      UserSession,
+      { userId, revokedAt: IsNull() },
+      { revokedAt: new Date(), revokedReason: reason },
+    );
   }
 }
 

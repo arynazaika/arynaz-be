@@ -29,9 +29,10 @@ import type { AuthRequest } from '@/modules/auth/auth.types';
 
 import { toSafeProfile } from './safe-profile';
 import { UsersService } from './users.service';
+import { PasswordCheckService } from './password-check.service';
 import { AvatarService } from './avatar.service';
 import { EmailChangeService } from './email-change.service';
-import { UpdateProfileDto } from './dto/pdate-profile.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ConfirmEmailChangeDto } from './dto/confirm-email-change.dto';
 import { UserStatus } from './user.entity';
 import { AccountDeletionService } from './deletion/account-deletion.service';
@@ -40,6 +41,7 @@ import { AccountDeletionService } from './deletion/account-deletion.service';
 export class UsersController {
   constructor(
     private readonly users: UsersService,
+    private readonly passwordCheck: PasswordCheckService,
     private readonly avatars: AvatarService,
     private readonly emailChange: EmailChangeService,
     private readonly deletion: AccountDeletionService,
@@ -96,8 +98,21 @@ export class UsersController {
   async update(
     @Param('userId', ParseUUIDPipe) userId: string,
     @Body() dto: UpdateProfileDto,
+    @Req() req: AuthRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {
+    if (dto.email !== undefined) {
+      const target = await this.users.findById(userId);
+      if (!target) throw new AppException('not_found', 404);
+      if (dto.email !== target.email) {
+        await this.passwordCheck.verify(
+          req.user!,
+          req.sessionId!,
+          dto.currentPassword,
+        );
+      }
+    }
+
     const user = await this.users.updateProfile(userId, {
       displayName: dto.displayName,
     });

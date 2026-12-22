@@ -5,6 +5,7 @@ import { ChallengesModule } from '@/modules/auth/challenges/challenges.module';
 
 import { AvatarService } from './avatar.service';
 import { User } from './user.entity';
+import { PasswordCheckService } from './password-check.service';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
 import { EmailChangeService } from './email-change.service';
@@ -26,6 +27,7 @@ import { CursorCodec } from '@/core/crypto/cursor-codec';
   controllers: [UsersController, AdminUsersController],
   providers: [
     UsersService,
+    PasswordCheckService,
     AvatarService,
     EmailChangeService,
     AccountDeletionService,
@@ -41,6 +43,6 @@ import { CursorCodec } from '@/core/crypto/cursor-codec';
     AdminUsersService,
     CursorCodec,
   ],
-  exports: [UsersService],
+  exports: [UsersService, PasswordCheckService],
 })
 export class UsersModule {}

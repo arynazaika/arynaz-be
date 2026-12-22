@@ -5,6 +5,7 @@ import { Test } from '@nestjs/testing';
 import { ReadinessService } from '@/core/health/readiness.service';
 import { HealthController } from '@/core/health/health.controller';
 import { AuthController } from '@/modules/auth/auth.controller';
+import { PasswordController } from '@/modules/auth/password.controller';
 import { RbacAdminController } from '@/modules/rbac/rbac-admin.controller';
 import { TransformationHistoryController } from '@/modules/transformations/transformation-history.controller';
 import { TransformationsController } from '@/modules/transformations/transformations.controller';
@@ -106,6 +107,7 @@ describe('RouteAuditService', () => {
   it('passes for every controller of the application', async () => {
     await audit([
       AuthController,
+      PasswordController,
       HealthController,
       UsersController,
       AdminUsersController,

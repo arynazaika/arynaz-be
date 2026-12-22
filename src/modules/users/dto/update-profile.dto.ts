@@ -17,4 +17,10 @@ export class UpdateProfileDto {
   @IsEmail()
   @MaxLength(254)
   email?: string;
+
+  /** Required when `email` changes: the password of whoever makes the request */
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  currentPassword?: string;
 }
