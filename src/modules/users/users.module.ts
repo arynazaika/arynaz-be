@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { ChallengesModule } from '@/modules/auth/challenges/challenges.module';
+import { SessionsModule } from '@/modules/auth/sessions/sessions.module';
 
 import { AvatarService } from './avatar.service';
 import { User } from './user.entity';
@@ -20,10 +21,16 @@ import {
 import { ACCOUNT_ERASERS, DeletionWorker } from './deletion/deletion.worker';
 import { AdminUsersController } from './admin-users.controller';
 import { AdminUsersService } from './admin-users.service';
+import { UserBlockingService } from './user-blocking.service';
 import { CursorCodec } from '@/core/crypto/cursor-codec';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([User]), ChallengesModule, RbacModule],
+  imports: [
+    TypeOrmModule.forFeature([User]),
+    ChallengesModule,
+    SessionsModule,
+    RbacModule,
+  ],
   controllers: [UsersController, AdminUsersController],
   providers: [
     UsersService,
@@ -41,6 +48,7 @@ import { CursorCodec } from '@/core/crypto/cursor-codec';
     },
     DeletionWorker,
     AdminUsersService,
+    UserBlockingService,
     CursorCodec,
   ],
   exports: [UsersService, PasswordCheckService],

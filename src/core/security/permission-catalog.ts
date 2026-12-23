@@ -7,6 +7,7 @@ export const PERMISSION_CATALOG = {
     'delete',
     'delete_any',
     'list',
+    'block',
   ],
   transformations: [
     'convert',

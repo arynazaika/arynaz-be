@@ -33,6 +33,7 @@ import { PasswordCheckService } from './password-check.service';
 import { AvatarService } from './avatar.service';
 import { EmailChangeService } from './email-change.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { DeleteAccountDto } from './dto/delete-account.dto';
 import { ConfirmEmailChangeDto } from './dto/confirm-email-change.dto';
 import { UserStatus } from './user.entity';
 import { AccountDeletionService } from './deletion/account-deletion.service';
@@ -150,7 +151,22 @@ export class UsersController {
   async remove(
     @Param('userId', ParseUUIDPipe) userId: string,
     @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Req() req: AuthRequest,
+    @Body() dto?: DeleteAccountDto,
   ) {
+    const target = await this.users.findById(userId);
+    if (!target) throw new AppException('not_found', 404);
+
+    const started =
+      target.status === UserStatus.Deleting ||
+      target.status === UserStatus.Deleted;
+    if (!started) {
+      await this.passwordCheck.verify(
+        req.user!,
+        req.sessionId!,
+        dto?.currentPassword,
+      );
+    }
     return this.deletion.request(userId, idempotencyKey);
   }
 }

@@ -9,6 +9,7 @@ export enum SessionRevokedReason {
   Logout = 'logout',
   TokenReuse = 'token_reuse',
   PasswordChanged = 'password_changed',
+  UserBlocked = 'user_blocked',
 }
 
 @Entity('user_sessions')
