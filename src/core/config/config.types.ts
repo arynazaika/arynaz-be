@@ -22,6 +22,17 @@ export interface Config {
   THROTTLE_GLOBAL_LIMIT?: number;
 
   /**
+   * File conversion: worker pool and quota
+   */
+  CONVERT_POOL_SIZE?: number;
+  CONVERT_QUEUE_MAX?: number;
+  CONVERT_TIMEOUT_MS?: number;
+  CONVERT_WORKER_HEAP_MB?: number;
+  CONVERT_QUOTA_TTL?: number;
+  CONVERT_QUOTA_USER_LIMIT?: number;
+  CONVERT_QUOTA_IP_LIMIT?: number;
+
+  /**
    * PostgreSQL database options
    */
   POSTGRES_HOST: string;

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { CursorCodec } from '@/core/crypto/cursor-codec';
+import { ConversionPoolService } from '@/modules/transformations/conversion/conversion-pool.service';
 import { HistoryItemOwnerResolver } from '@/modules/transformations/history-item-owner.resolver';
 import { TransformationRetentionWorker } from '@/modules/transformations/retention.worker';
 import { TransformationHistoryController } from '@/modules/transformations/transformation-history.controller';
@@ -11,6 +12,7 @@ import { TransformationsController } from '@/modules/transformations/transformat
   controllers: [TransformationsController, TransformationHistoryController],
   providers: [
     TransformationHistoryService,
+    ConversionPoolService,
     TransformationRetentionWorker,
     CursorCodec,
     HistoryItemOwnerResolver,

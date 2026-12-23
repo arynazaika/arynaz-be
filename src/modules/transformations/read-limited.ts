@@ -1,10 +1,12 @@
 import { AppException } from '@/core/errors/app-exception';
-import type { Readable } from 'node:stream';
+import { addAbortSignal, type Readable } from 'node:stream';
 
 export async function readLimited(
   stream: Readable,
   maxBytes: number,
+  signal: AbortSignal,
 ): Promise<Buffer> {
+  addAbortSignal(signal, stream); // stop reading a slow upload on timeout
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of stream) {

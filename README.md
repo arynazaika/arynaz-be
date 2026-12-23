@@ -69,7 +69,7 @@ CLI uses `src/database/data-source.ts`. At runtime, Nest uses the DataSource fro
 | Endpoint | Permission | Notes |
 |----------|------------|-------|
 | `GET /api/convert/formats` | `transformations@convert` | The 12 text directions |
-| `POST /api/convert?to=<csv\|json\|xml\|yaml>&save=true` | `transformations@convert` | Multipart, one file; source format from the file extension; max 10 MB |
+| `POST /api/convert?to=<csv\|json\|xml\|yaml>&save=true` | `transformations@convert` | Multipart, one file; source format from the file extension; max 10 MB; CSV output max 1,000 columns and 5,000,000 cells (413) |
 | `POST /api/images/convert?to=<png\|jpeg>&quality=80&save=true` | `transformations@convert` | Input PNG/JPEG/SVG detected by content, not extension; max 20 MB, max 4096 px per side |
 | `GET /api/transformations/history?limit=&cursor=&userId=` | `transformations@history` | Own history; other users' history needs `history_any` |
 | `GET /api/transformations/history/:itemId/download` | `transformations@download` | Only for results saved with `save=true`; other users' results need `download_any` |
@@ -80,7 +80,9 @@ Decisions:
   `<rows><row><name>Ann</name><age>30</age></row></rows>`. Attributes are ignored. `DOCTYPE` and entities are rejected with 400 (XXE protection).
 - **Nested data in CSV.** CSV is flat: nested objects and arrays are written into the cell as a JSON string.
 - **No true streaming.** JSON, YAML and XML can only be parsed as a whole document, so the upload is read from the stream with a hard byte limit (413 when exceeded) and then converted in memory.
-- **Timeout.** Each conversion is limited to 30 seconds (504). Synchronous parsing cannot be interrupted, which is why the size limit matters.
+- **Worker pool.** Parsing is synchronous and would block every other request, so conversions run in `CONVERT_POOL_SIZE` worker threads. When `CONVERT_QUEUE_MAX` more are already waiting, the answer is 503. Each thread may use `CONVERT_WORKER_HEAP_MB` of heap (413 when exceeded); a 10 MB YAML file needs more than 512 MB.
+- **Timeout.** `CONVERT_TIMEOUT_MS` (30 seconds) covers the upload, the queue and the conversion (504). On timeout or client disconnect the thread is killed and replaced.
+- **Quota.** `CONVERT_QUOTA_USER_LIMIT` per user and `CONVERT_QUOTA_IP_LIMIT` per IP in each `CONVERT_QUOTA_TTL` window, shared by both routes and separate from the global throttler (429 with `Retry-After`). A user can run one conversion at a time per instance (429).
 - **SVG.** It is sanitized by parsing it into a tree: `script`, `foreignObject`, `iframe`, `object`, `embed`, `on*` attributes and external `href`s are removed before rendering.
 - **Retention.** Saved results are kept for 90 days. A daily worker marks them `expired` and queues the files for deletion.
 

@@ -32,6 +32,17 @@ export const configValidationSchema = Joi.object<Config>({
   THROTTLE_GLOBAL_LIMIT: Joi.number().optional().default(10),
 
   /**
+   * File conversion: worker pool and quota
+   */
+  CONVERT_POOL_SIZE: Joi.number().integer().min(1).default(2),
+  CONVERT_QUEUE_MAX: Joi.number().integer().min(1).default(10),
+  CONVERT_TIMEOUT_MS: Joi.number().integer().min(1000).default(30000),
+  CONVERT_WORKER_HEAP_MB: Joi.number().integer().min(64).default(1024),
+  CONVERT_QUOTA_TTL: Joi.number().integer().min(1000).default(60000),
+  CONVERT_QUOTA_USER_LIMIT: Joi.number().integer().min(1).default(10),
+  CONVERT_QUOTA_IP_LIMIT: Joi.number().integer().min(1).default(30),
+
+  /**
    * PostgreSQL database options
    */
   POSTGRES_HOST: Joi.string().hostname().required(),

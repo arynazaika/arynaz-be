@@ -9,6 +9,9 @@ export const TEXT_FORMATS = ['csv', 'json', 'xml', 'yaml'] as const;
 export type TextFormat = (typeof TEXT_FORMATS)[number];
 type Row = Record<string, unknown>;
 
+export const MAX_CSV_COLUMNS = 1_000;
+export const MAX_CSV_CELLS = 5_000_000;
+
 const bad = () => new AppException('bad_request', 400);
 
 // XML should always be <rows><row>...</row><row>...</row></rows>
@@ -53,12 +56,23 @@ const flatten = (row: Row) =>
     ]),
   );
 
+/** Distinct keys of all rows. Throws before any output is built */
+function csvColumns(rows: Row[]): string[] {
+  const tooLarge = () => new AppException('payload_too_large', 413);
+  const columns = new Set<string>();
+  for (const row of rows) {
+    for (const key of Object.keys(row)) columns.add(key);
+    if (columns.size > MAX_CSV_COLUMNS) throw tooLarge();
+  }
+  if (rows.length * columns.size > MAX_CSV_CELLS) throw tooLarge();
+  return [...columns];
+}
+
 export const serializers: Record<TextFormat, (rows: Row[]) => string> = {
-  csv: (rows) =>
-    stringifyCsv(rows.map(flatten), {
-      header: true,
-      columns: [...new Set(rows.flatMap((r) => Object.keys(r)))],
-    }),
+  csv: (rows) => {
+    const columns = csvColumns(rows);
+    return stringifyCsv(rows.map(flatten), { header: true, columns });
+  },
   json: (rows) => JSON.stringify(rows, null, 2),
   xml: (rows) => xmlBuilder.build({ rows: { row: rows } }),
   yaml: (rows) => YAML.stringify(rows),

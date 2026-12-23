@@ -50,6 +50,7 @@
     "joi": "^18.0.2",
     "nodemailer": "^10.6.1",
     "pg": "^8.20.0",
+    "piscina": "^5.4.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "sharp": "^0.35.6",

@@ -16,7 +16,8 @@ export interface ConvertedImage {
 export async function convertImage(
   input: Buffer,
   to: ImageOutputFormat,
-  quality = 80,
+  quality: number,
+  timeoutSeconds: number,
 ): Promise<ConvertedImage> {
   // SVG should be sanitized BEFORE passing it to sharp
   const head = input.subarray(0, 1024).toString('utf8');
@@ -43,7 +44,10 @@ export async function convertImage(
   }
 
   // 2. Convert. limitInputPixels is a safeguard against "bombs" whose header lies
-  let image = sharp(source, { limitInputPixels: MAX_PIXELS }).rotate();
+  // Killing the thread does not interrupt native code, so sharp needs its own timeout
+  let image = sharp(source, { limitInputPixels: MAX_PIXELS })
+    .rotate()
+    .timeout({ seconds: timeoutSeconds });
   image =
     to === 'jpeg'
       ? image.flatten({ background: '#ffffff' }).jpeg({ quality })
